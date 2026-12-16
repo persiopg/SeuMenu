@@ -5,6 +5,7 @@
 @using System.Text.Json
 @inject StoreService Stores
 @inject OrderService OrderSvc
+@inject LoyaltyService Loyalty
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -58,6 +59,27 @@
                             <span class="sf-chip"><Icon Name="bag" Size="14" />Mínimo @Formatting.Money(store.MinimumOrder)</span>
                         }
                     </div>
+                    @if (LoyaltyOn)
+                    {
+                        <a class="sf-loyalty" href="/carteirinha?loja=@store.Slug" data-enhance-nav="false">
+                            <Icon Name="gift" Size="16" />
+                            <span>
+                                @if (loyaltyCard is null)
+                                {
+                                    @Domain.Loyalty.RuleText(store)
+                                }
+                                else if (loyaltyCard.RewardAvailable)
+                                {
+                                    <strong>Prêmio liberado: @loyaltyCard.Reward!</strong>
+                                }
+                                else
+                                {
+                                    <text>Sua carteirinha: <strong>@loyaltyCard.Stamps de @loyaltyCard.Required selos</strong></text>
+                                }
+                            </span>
+                            <Icon Name="chevron-right" Size="14" Class="ms-auto" />
+                        </a>
+                    }
                 </div>
             </div>
             @if (!store.IsOpen)
@@ -360,6 +382,43 @@
                         <input class="form-control" @bind="orderNotes" maxlength="500" />
                     </div>
 
+                    @if (LoyaltyOn)
+                    {
+                        <div class="checkout-section">
+                            <h4><Icon Name="gift" Size="18" /> Carteirinha</h4>
+                            @if (loyaltyCard is null)
+                            {
+                                <div class="loyalty-join">
+                                    <span>@Domain.Loyalty.RuleText(store!). Entre para ganhar o selo deste pedido.</span>
+                                    <a class="btn btn-sm btn-light text-nowrap" href="@LoginUrl" data-enhance-nav="false">Entrar com Google</a>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="loyalty-found">
+                                    <div><strong>@loyaltyCard.FirstName</strong> · @loyaltyCard.Stamps de @loyaltyCard.Required selos</div>
+                                    <StampDots Filled="loyaltyCard.Filled" Required="loyaltyCard.Required" Small="true" />
+                                    @if (loyaltyCard.RewardAvailable)
+                                    {
+                                        <label class="loyalty-use">
+                                            <input type="checkbox" class="form-check-input" @bind="useReward" />
+                                            <span>Usar meu prêmio agora: <strong>@loyaltyCard.Reward</strong></span>
+                                        </label>
+                                        <div class="small text-muted">O prêmio vem junto com o pedido. Não precisa colocar na sacola.</div>
+                                    }
+                                    else if (Subtotal >= store!.LoyaltyMinOrder)
+                                    {
+                                        <div class="small text-muted">Este pedido vale 1 selo quando a loja concluir.</div>
+                                    }
+                                    else
+                                    {
+                                        <div class="small text-muted">Pedidos a partir de @Formatting.Money(store.LoyaltyMinOrder) valem selo.</div>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+
                     <div class="summary">
                         <div><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
                         @if (fulfillment == FulfillmentType.Delivery)
@@ -378,6 +437,14 @@
                         <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number gerado!</h3>
                         <p class="text-muted">@(dineIn ? "Envie a mensagem no WhatsApp para a cozinha receber. Depois é só aguardar na mesa." : "Agora é só enviar a mensagem no WhatsApp da loja para confirmar.")</p>
                         <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@placed.WhatsAppUrl"><Icon Name="whatsapp" /> Abrir WhatsApp</a>
+                        @if (placed.Order.RewardRedeemed is not null)
+                        {
+                            <div class="loyalty-note ready mx-auto mt-4"><Icon Name="gift" Size="16" /> Seu prêmio vem junto: <strong>@placed.Order.RewardRedeemed</strong></div>
+                        }
+                        else if (placed.Order.CustomerId is not null && placed.Order.Subtotal >= store!.LoyaltyMinOrder)
+                        {
+                            <div class="loyalty-note mx-auto mt-4"><Icon Name="gift" Size="16" /> Quando a loja concluir o pedido, você ganha 1 selo na <a href="/carteirinha" data-enhance-nav="false">carteirinha</a>.</div>
+                        }
                     </div>
                 }
             </div>
@@ -408,6 +475,13 @@
     [Parameter] public string Slug { get; set; } = "";
     /// <summary>Número da mesa vindo do QR code (/{slug}/mesa/{mesa}).</summary>
     [Parameter] public string? Mesa { get; set; }
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    // Carteirinha: cartão do cliente logado (null = visitante).
+    private LoyaltyCard? loyaltyCard;
+    private bool useReward;
+    private bool LoyaltyOn => store is { LoyaltyEnabled: true, LoyaltyReward.Length: > 0 };
+    private string LoginUrl => "/carteirinha/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath);
 
     private enum View { Menu, Cart, Checkout, Done }
 
@@ -467,6 +541,10 @@
         dineIn = path.Length >= 2 && path[1].Equals("mesa", StringComparison.OrdinalIgnoreCase);
         tableNumber = string.IsNullOrWhiteSpace(Mesa) ? null : Mesa.Trim()[..Math.Min(10, Mesa.Trim().Length)];
         tableFromLink = tableNumber is not null;
+
+        loyaltyCard = null;
+        if (LoyaltyOn && AuthState is not null && (await AuthState).User.GetCustomerId() is { } customerId)
+            loyaltyCard = await Loyalty.GetCardAsync(store.Id, customerId);
 
         if (dineIn)
         {
@@ -568,6 +646,9 @@
             ChangeFor = payment == PaymentMethods.Cash ? changeFor : null,
             Notes = orderNotes,
             Items = cart.Select(i => i.ToLine()).ToList(),
+            // Vem do login (cookie), não de algo que o navegador mande.
+            CustomerId = loyaltyCard?.CustomerId,
+            UseReward = useReward && loyaltyCard is { RewardAvailable: true },
         };
 
         var result = await OrderSvc.PlaceOrderAsync(Slug, request);
@@ -580,6 +661,8 @@
 
         placed = result.Value;
         cart.Clear();
+        useReward = false;
+        if (loyaltyCard is not null) loyaltyCard = await Loyalty.GetCardAsync(store!.Id, loyaltyCard.CustomerId);
         view = View.Done;
         await JS.TryInvokeVoidAsync("localStorage.removeItem", CartKey);
         await JS.TryInvokeVoidAsync("localStorage.setItem", CustomerKey, JsonSerializer.Serialize(customer, Json));

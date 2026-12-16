@@ -1,0 +1,146 @@
+@page "/painel/fidelidade"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@using QRCoder
+@inject StoreService Stores
+@inject LoyaltyService Loyalty
+@inject NavigationManager Nav
+
+<PageTitle>Fidelidade - Painel</PageTitle>
+
+<PageHeader Title="Carteirinha de fidelidade" Subtitle="O cliente junta selos nos pedidos e ganha o prêmio que você escolher. Você vê só os números: os dados dos clientes ficam protegidos.">
+    @if (store is { LoyaltyEnabled: true })
+    {
+        <button class="btn btn-primary" onclick="window.print()"><Icon Name="receipt" Size="16" /> Imprimir folha do balcão</button>
+    }
+</PageHeader>
+
+@if (store is not null)
+{
+    @if (store.LoyaltyEnabled)
+    {
+        <div class="row g-3 mb-4 no-print">
+            <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="users" Size="20" /></div><div><div class="stat-label">Clientes participando</div><div class="stat-value">@stats?.Participants</div></div></div></div>
+            <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="check" Size="20" /></div><div><div class="stat-label">Selos ativos</div><div class="stat-value">@stats?.ActiveStamps</div></div></div></div>
+            <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="sparkles" Size="20" /></div><div><div class="stat-label">Prêmios liberados</div><div class="stat-value">@stats?.RewardsAvailable</div></div></div></div>
+            <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="gift" Size="20" /></div><div><div class="stat-label">Prêmios resgatados</div><div class="stat-value">@stats?.RewardsRedeemed</div></div></div></div>
+        </div>
+    }
+
+    <div class="row g-4">
+        <div class="col-lg-7 no-print">
+            <div class="section-card">
+                <h2 class="card-title-sm">Regras</h2>
+                <ErrorList Errors="errors" />
+                @if (saved) { <div class="alert alert-success py-2">Salvo.</div> }
+
+                <div class="form-check form-switch mb-3">
+                    <input id="enabled" type="checkbox" class="form-check-input" @bind="settings.Enabled" />
+                    <label for="enabled" class="form-check-label fw-semibold">Carteirinha ativa</label>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-sm-4">
+                        <label class="form-label" for="stamps">Selos para o prêmio</label>
+                        <input id="stamps" type="number" min="@Domain.Loyalty.MinStamps" max="@Domain.Loyalty.MaxStamps" class="form-control" @bind="settings.StampsRequired" />
+                    </div>
+                    <div class="col-sm-8">
+                        <label class="form-label" for="reward">Prêmio</label>
+                        <input id="reward" class="form-control" maxlength="120" placeholder="Ex.: 1 X-Burger, 1 refrigerante, 10% de desconto" @bind="settings.Reward" />
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="min">Valor mínimo do pedido</label>
+                        <div class="input-group">
+                            <span class="input-group-text">R$</span>
+                            <input id="min" type="number" min="0" step="0.01" class="form-control" @bind="settings.MinOrder" />
+                        </div>
+                        <div class="form-text">Sem a taxa de entrega. 0 = qualquer pedido vale selo.</div>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="days">Validade dos selos</label>
+                        <select id="days" class="form-select" @bind="settings.ValidityDays">
+                            <option value="0">Não vencem</option>
+                            <option value="30">30 dias</option>
+                            <option value="60">60 dias</option>
+                            <option value="90">3 meses</option>
+                            <option value="180">6 meses</option>
+                            <option value="365">1 ano</option>
+                            <option value="730">2 anos</option>
+                        </select>
+                        <div class="form-text">Cada selo vence contando do dia em que foi ganho.</div>
+                    </div>
+                </div>
+
+                <div class="info-box mt-3 small">
+                    <Icon Name="gift" Size="16" />
+                    <span>O selo entra quando você marca o pedido como <strong>Concluído</strong>. No balcão, pergunte: <em>"Você tem a carteirinha?"</em> e digite o código no Novo pedido.</span>
+                </div>
+
+                <button class="btn btn-primary mt-3" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            @* Folha para deixar no balcão: o cliente lê com a câmera do próprio celular. *@
+            <div class="loyalty-sheet" style="--brand:@store.PrimaryColor">
+                <div class="loyalty-sheet-store">@store.Name</div>
+                <div class="loyalty-sheet-title">Carteirinha de fidelidade</div>
+                <div class="loyalty-sheet-rule">A cada <strong>@savedRequired pedidos</strong>, ganhe <strong>@(savedReward ?? "um prêmio")</strong></div>
+                <div class="qr-code">@((MarkupString)qrSvg)</div>
+                <div class="loyalty-sheet-hint">Aponte a câmera do celular, entre com o Google e fale seu código no caixa.</div>
+            </div>
+            <div class="small text-muted text-center mt-2 no-print">
+                Prévia da folha do balcão · <a href="@JoinUrl" target="_blank">abrir link</a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private Store? store;
+    private LoyaltySettings settings = new();
+    private LoyaltyStats? stats;
+    private int savedRequired;
+    private string? savedReward;
+    private string qrSvg = "";
+    private bool busy;
+    private bool saved;
+    private IReadOnlyList<string>? errors;
+
+    private string JoinUrl => $"{Nav.BaseUri}carteirinha?loja={store!.Slug}";
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        store = await Stores.GetAsync(StoreId);
+        if (store is null) return;
+        settings = LoyaltySettings.From(store);
+        if (string.IsNullOrEmpty(settings.Reward)) settings.Reward = null;
+        savedRequired = store.LoyaltyStampsRequired;
+        savedReward = store.LoyaltyReward;
+        qrSvg = Qr(JoinUrl);
+        stats = await Loyalty.GetStatsAsync(StoreId);
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true; saved = false;
+        var result = await Loyalty.SaveSettingsAsync(StoreId, settings);
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+        saved = true;
+        store = result.Value;
+        savedRequired = store!.LoyaltyStampsRequired;
+        savedReward = store.LoyaltyReward;
+        stats = await Loyalty.GetStatsAsync(StoreId);
+    }
+
+    private static string Qr(string text)
+    {
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
+        return new SvgQRCode(data).GetGraphic(10, "#111827", "#ffffff", drawQuietZones: true, sizingMode: SvgQRCode.SizingMode.ViewBoxAttribute);
+    }
+}

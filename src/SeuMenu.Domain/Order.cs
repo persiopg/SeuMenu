@@ -21,11 +21,18 @@ public class Order : Entity
     public decimal? ChangeFor { get; set; }
     public string? Notes { get; set; }
 
+    /// <summary>Carteirinha do cliente (null se ele não usou). Some se o cliente excluir a conta.</summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>Prêmio da carteirinha usado neste pedido (texto da época), entregue junto.</summary>
+    public string? RewardRedeemed { get; set; }
+
     public decimal Subtotal { get; set; }
     public decimal DeliveryFee { get; set; }
     public decimal Total { get; set; }
 
     public List<OrderItem> Items { get; set; } = [];
+    /// <summary>Histórico de mudanças de status (quem, quando e, ao voltar, o motivo).</summary>
+    public List<OrderStatusChange> StatusHistory { get; set; } = [];
 
     public void RecalculateTotals(decimal deliveryFee)
     {
@@ -85,4 +92,41 @@ public enum OrderOrigin
     Online = 0,
     /// <summary>Atendente lançou no painel (balcão, mesa ou telefone).</summary>
     Counter = 1,
+}
+
+/// <summary>Uma mudança de status do pedido, para a loja conferir depois.</summary>
+public class OrderStatusChange : Entity
+{
+    public Guid OrderId { get; set; }
+    public OrderStatus From { get; set; }
+    public OrderStatus To { get; set; }
+    /// <summary>Obrigatório ao voltar o status (ex.: "cliente desistiu da troca").</summary>
+    public string? Reason { get; set; }
+    /// <summary>Nome de quem mudou.</summary>
+    public string? ChangedBy { get; set; }
+    public DateTimeOffset ChangedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public static class OrderFlow
+{
+    public const int MaxReasonLength = 300;
+
+    private static int Step(OrderStatus s) => s switch
+    {
+        OrderStatus.Sent => 0,
+        OrderStatus.Confirmed => 1,
+        OrderStatus.Completed => 2,
+        _ => 3, // cancelado
+    };
+
+    /// <summary>
+    /// Voltar = ir para um passo anterior (ex.: Concluído → Confirmado) ou reativar um pedido cancelado.
+    /// Avançar e cancelar não são "voltar".
+    /// </summary>
+    public static bool IsBackward(OrderStatus from, OrderStatus to) =>
+        to != OrderStatus.Canceled && Step(to) < Step(from);
+
+    /// <summary>Voltar o status ou cancelar exige motivo; avançar não.</summary>
+    public static bool NeedsReason(OrderStatus from, OrderStatus to) =>
+        from != to && (to == OrderStatus.Canceled || IsBackward(from, to));
 }

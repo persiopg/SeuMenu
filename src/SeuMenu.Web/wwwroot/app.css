@@ -3,6 +3,7 @@
    1. Tokens e base        4. Login e página inicial
    2. Ajustes do Bootstrap 5. Cardápio público
    3. Painel / Admin       6. Erro do Blazor
+                           7. Carteirinha de fidelidade
    ========================================================= */
 
 /* ---------- 1. Tokens e base ---------- */
@@ -471,3 +472,89 @@ a:hover { color: var(--sm-primary-hover); }
 .pos-ticket-foot { padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--sm-line); }
 .pos-ticket .segmented button { padding: 8px 4px; font-size: .85rem; }
 .pos-mobile-bar { position: fixed; left: 0; right: 0; bottom: 64px; padding: 10px 16px; z-index: 25; background: linear-gradient(rgba(245,246,248,0), var(--sm-bg) 40%); }
+
+/* ---------- 7. Carteirinha de fidelidade ---------- */
+.badge-reward { background: #FEF3C7; color: #92400E; display: inline-flex; align-items: center; gap: 3px; }
+
+/* Selos */
+.stamps { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
+.stamp { width: 30px; height: 30px; border-radius: 50%; border: 2px dashed #D1D5DB; display: grid; place-items: center; color: #fff; background: #fff; }
+.stamp.on { border: 2px solid var(--brand, var(--sm-primary)); background: var(--brand, var(--sm-primary)); }
+.stamps-sm { gap: 5px; margin: 8px 0 6px; }
+.stamps-sm .stamp { width: 20px; height: 20px; border-width: 1.5px; }
+
+/* Página "Minha carteirinha" e Política de Privacidade */
+.wallet-page { min-height: 100vh; background: var(--sm-bg); }
+.wallet-top { display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: #fff; border-bottom: 1px solid var(--sm-line); }
+.wallet-top .bo-brand { padding: 0; }
+.wallet-container { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; }
+.wallet-hero { background: #fff; border: 1px solid var(--sm-line); border-radius: 20px; box-shadow: var(--sm-shadow); padding: 32px 24px; text-align: center; }
+.wallet-hero h1 { font-size: 1.5rem; font-weight: 800; margin: 14px 0 6px; }
+.wallet-hero p { color: var(--sm-muted); margin-bottom: 20px; }
+.wallet-hero-icon { width: 64px; height: 64px; border-radius: 20px; margin: 0 auto; display: grid; place-items: center; background: var(--sm-primary-soft); color: var(--sm-primary); }
+.wallet-program { display: flex; align-items: center; gap: 12px; text-align: left; background: #F9FAFB; border: 1px solid var(--sm-line); border-radius: 14px; padding: 12px; margin: 0 auto 20px; max-width: 420px; }
+.wallet-logo { width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0; overflow: hidden; display: grid; place-items: center; background: var(--brand, var(--sm-primary)); color: #fff; font-weight: 800; font-size: 1.2rem; }
+.wallet-logo img { width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.btn-google { display: inline-flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1F2937; border: 1px solid #D1D5DB; border-radius: 999px; padding: 11px 22px; font-weight: 700; text-decoration: none; box-shadow: var(--sm-shadow); }
+.btn-google:hover { background: #F9FAFB; color: #111827; }
+.wallet-legal { font-size: .8rem; color: var(--sm-muted); margin: 18px auto 0 !important; max-width: 380px; }
+.wallet-hello { font-size: 1.5rem; font-weight: 800; margin-bottom: 14px; }
+.wallet-code { background: linear-gradient(135deg, var(--sm-primary), #9A3412); color: #fff; border-radius: 20px; padding: 20px 22px; display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; box-shadow: var(--sm-shadow-lg); margin-bottom: 20px; }
+.wallet-code-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; opacity: .85; font-weight: 700; }
+.wallet-code-value { font-size: 2.2rem; font-weight: 800; letter-spacing: .06em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.wallet-code-hint { font-size: .85rem; opacity: .95; max-width: 300px; display: flex; gap: 8px; align-items: flex-start; }
+.wallet-code-hint .icon { margin-top: 2px; }
+.wallet-cards { display: grid; gap: 14px; }
+.wallet-card { background: #fff; border: 1px solid var(--sm-line); border-radius: 18px; box-shadow: var(--sm-shadow); padding: 18px; border-top: 4px solid var(--brand); }
+.wallet-card.ready { background: linear-gradient(180deg, #FFFBEB, #fff 60%); }
+.wallet-card-head { display: flex; gap: 12px; align-items: center; }
+.wallet-card-store { font-weight: 800; color: var(--sm-ink); }
+.wallet-card-rule { font-size: .85rem; color: var(--sm-muted); }
+.wallet-card-status { display: flex; flex-direction: column; gap: 2px; font-size: .92rem; }
+.wallet-ready { color: #92400E; font-weight: 800; display: inline-flex; gap: 6px; align-items: center; }
+.wallet-card-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--sm-line); font-size: .8rem; color: var(--sm-muted); }
+.wallet-card-foot a { color: var(--brand); text-decoration: none; }
+.wallet-account { margin-top: 32px; display: flex; flex-direction: column; gap: 12px; font-size: .88rem; }
+.wallet-account summary { color: #B91C1C; cursor: pointer; font-weight: 600; }
+.legal h1 { font-size: 1.6rem; font-weight: 800; }
+.legal h2 { font-size: 1.05rem; font-weight: 800; margin-top: 24px; }
+.legal p, .legal li { color: #374151; line-height: 1.6; }
+
+/* Carteirinha no cardápio e no balcão */
+.sf-loyalty { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: .85rem; text-decoration: none; }
+.sf-loyalty:hover { color: #78350F; background: #FEF3C7; }
+.loyalty-join { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 12px; padding: 10px 12px; font-size: .88rem; color: #78350F; }
+.loyalty-found { background: #F9FAFB; border: 1px solid var(--sm-line); border-radius: 12px; padding: 10px 12px; font-size: .88rem; margin-top: 6px; }
+.loyalty-found .icon { color: #16A34A; }
+.loyalty-use { display: flex; align-items: center; gap: 8px; background: #FEF3C7; border-radius: 10px; padding: 8px 10px; margin-top: 4px; cursor: pointer; color: #78350F; }
+.loyalty-use .form-check-input { margin: 0; flex-shrink: 0; }
+.loyalty-note { display: inline-flex; gap: 8px; align-items: center; background: #F3F4F6; border-radius: 12px; padding: 10px 14px; font-size: .88rem; max-width: 420px; text-align: left; }
+.loyalty-note.ready { background: #FEF3C7; color: #78350F; }
+
+/* Folha do balcão (painel > Fidelidade) */
+.loyalty-sheet { background: #fff; border: 1px solid var(--sm-line); border-radius: var(--sm-radius); box-shadow: var(--sm-shadow); padding: 28px 24px; text-align: center; border-top: 6px solid var(--brand); }
+.loyalty-sheet-store { font-weight: 800; font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: var(--brand); }
+.loyalty-sheet-title { font-size: 1.6rem; font-weight: 800; color: var(--sm-ink); line-height: 1.15; margin: 4px 0 8px; }
+.loyalty-sheet-rule { font-size: 1rem; color: #374151; }
+.loyalty-sheet .qr-code { margin: 16px auto 8px; }
+.loyalty-sheet .qr-code svg { width: 100%; max-width: 220px; height: auto; }
+.loyalty-sheet-hint { font-size: .85rem; color: var(--sm-muted); max-width: 280px; margin: 0 auto; }
+@media print {
+    .loyalty-sheet { box-shadow: none; border: 2px dashed #9CA3AF; border-top: 8px solid var(--brand); max-width: 120mm; margin: 10mm auto 0; padding: 12mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .loyalty-sheet .qr-code svg { max-width: 80mm; }
+    .row:has(> .col-lg-5 > .loyalty-sheet) > .col-lg-5 { width: 100%; }
+}
+@media (max-width: 420px) {
+    .stamps:not(.stamps-sm) { gap: 5px; }
+    .stamps:not(.stamps-sm) .stamp { width: 26px; height: 26px; }
+}
+
+/* Pedidos: voltar status com motivo + histórico */
+.back-panel { margin-top: 12px; padding: 14px; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; }
+.back-panel.cancel { background: #FEF2F2; border-color: #FECACA; }
+.order-history { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--sm-line); font-size: .82rem; }
+.order-history-title { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--sm-muted); margin-bottom: 6px; }
+.order-history-row { display: flex; gap: 12px; padding: 3px 0; }
+.order-history-row .when { color: var(--sm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.order-history-row.back strong { color: #B45309; }
+.order-history-row .reason { color: #92400E; font-style: italic; }

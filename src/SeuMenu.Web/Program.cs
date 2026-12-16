@@ -3,6 +3,7 @@ using Microsoft.Extensions.FileProviders;
 using SeuMenu.Infrastructure;
 using SeuMenu.Infrastructure.Data;
 using SeuMenu.Infrastructure.Storage;
+using SeuMenu.Web;
 using SeuMenu.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,8 +15,10 @@ builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.Co
 
 // Autenticação: cookies do ASP.NET Identity. Não há cadastro público: só o SuperAdmin cria usuários.
 builder.Services.AddCascadingAuthenticationState();
-builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
-    .AddIdentityCookies();
+var auth = builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme);
+auth.AddIdentityCookies();
+// Carteirinha de fidelidade: login do cliente com Google, em cookie separado.
+auth.AddCustomerAuth(builder.Configuration);
 builder.Services.ConfigureApplicationCookie(o =>
 {
     o.LoginPath = "/login";
@@ -60,6 +63,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseAuthentication();
+app.UseCustomerIdentity();
 app.UseAuthorization();
 app.UseAntiforgery();
 
@@ -72,6 +76,7 @@ app.MapPost("/logout", async (SignInManager<ApplicationUser> signIn) =>
     await signIn.SignOutAsync();
     return Results.Redirect("/login");
 });
+app.MapCustomerEndpoints();
 
 await DbSeeder.SeedAsync(app.Services);
 

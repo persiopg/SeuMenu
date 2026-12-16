@@ -60,6 +60,14 @@ else
                 {
                     <span class="badge badge-soft">@(o.Fulfillment == FulfillmentType.Delivery ? "Entrega" : "Retirada")</span>
                 }
+                @if (o.RewardRedeemed is not null)
+                {
+                    <span class="badge badge-reward"><Icon Name="gift" Size="12" /> Prêmio</span>
+                }
+                else if (o.CustomerId is not null)
+                {
+                    <span class="badge badge-soft" title="Cliente com carteirinha: ganha selo quando o pedido for concluído"><Icon Name="gift" Size="12" /> Carteirinha</span>
+                }
                 <span class="order-total">@Formatting.Money(o.Total)</span>
                 <span class="badge @StatusClass(o.Status)">@StatusLabel(o.Status)</span>
                 <Icon Name="@(expanded.Contains(o.Id) ? "chevron-down" : "chevron-right")" Size="16" Class="text-muted" />
@@ -85,17 +93,83 @@ else
                         <div><span>Pagamento</span>@Formatting.PaymentLabel(o.PaymentMethod)@(o.ChangeFor is not null ? $" (troco p/ {Formatting.Money(o.ChangeFor.Value)})" : "")</div>
                         @if (o.DeliveryFee > 0) { <div><span>Taxa de entrega</span>@Formatting.Money(o.DeliveryFee)</div> }
                         @if (!string.IsNullOrEmpty(o.Notes)) { <div><span>Observações</span>@o.Notes</div> }
+                        @if (o.RewardRedeemed is not null) { <div><span>Prêmio da carteirinha</span><strong>@o.RewardRedeemed</strong> (entregar junto, sem cobrar)</div> }
                     </div>
                     <div class="d-flex gap-2 mt-3 flex-wrap">
                         @if (WhatsAppMessageBuilder.CustomerChatUrl(o, storeName) is { } chat)
                         {
                             <a class="btn btn-sm btn-whatsapp" href="@chat" target="_blank" rel="noopener"><Icon Name="whatsapp" Size="15" /> Conversar no WhatsApp</a>
                         }
-                        @foreach (var s in Enum.GetValues<OrderStatus>().Where(s => s != o.Status))
+                        @* Avançar: um clique. Voltar ou cancelar: só com motivo (caixa abaixo). *@
+                        @foreach (var s in Enum.GetValues<OrderStatus>().Where(s => s != o.Status && !OrderFlow.NeedsReason(o.Status, s)))
                         {
-                            <button class="btn btn-sm @(s == OrderStatus.Canceled ? "btn-ghost-danger" : "btn-light")" @onclick="() => SetStatus(o, s)">Marcar como @StatusLabel(s).ToLowerInvariant()</button>
+                            <button class="btn btn-sm btn-light" @onclick="() => SetStatus(o, s)">Marcar como @StatusLabel(s).ToLowerInvariant()</button>
+                        }
+                        @if (backFor != o.Id)
+                        {
+                            @if (o.Status != OrderStatus.Canceled)
+                            {
+                                <button class="btn btn-sm btn-ghost-danger" @onclick="() => StartCancel(o)">Cancelar pedido</button>
+                            }
+                            @if (BackOptions(o).Any())
+                            {
+                                <button class="btn btn-sm btn-link text-muted text-decoration-none" @onclick="() => StartBack(o)">
+                                    <Icon Name="chevron-left" Size="14" /> @(o.Status == OrderStatus.Canceled ? "Reativar pedido" : "Voltar status")
+                                </button>
+                            }
                         }
                     </div>
+
+                    @if (backFor == o.Id)
+                    {
+                        var canceling = backTo == OrderStatus.Canceled;
+                        <div class="back-panel @(canceling ? "cancel" : "")">
+                            @if (canceling)
+                            {
+                                <div class="fw-bold mb-1">Cancelar o pedido #@o.Number</div>
+                                <div class="small text-muted mb-2">Explique o motivo. Fica registrado no histórico e o estoque volta.</div>
+                            }
+                            else
+                            {
+                                <div class="fw-bold mb-1">@(o.Status == OrderStatus.Canceled ? "Reativar o pedido" : "Voltar o status")</div>
+                                <div class="small text-muted mb-2">Escolha para qual status voltar e explique o motivo. Fica registrado no histórico.</div>
+                                <div class="pay-options mb-2">
+                                    @foreach (var s in BackOptions(o))
+                                    {
+                                        <button class="@(backTo == s ? "active" : "")" @onclick="() => backTo = s">@StatusLabel(s)</button>
+                                    }
+                                </div>
+                            }
+                            <textarea class="form-control" rows="2" maxlength="@OrderFlow.MaxReasonLength"
+                                      placeholder="@(canceling ? "Motivo (obrigatório). Ex.: cliente desistiu do pedido" : "Motivo (obrigatório). Ex.: marquei como concluído sem querer")"
+                                      @bind="backReason" @bind:event="oninput"></textarea>
+                            <div class="d-flex gap-2 mt-2 flex-wrap">
+                                <button class="btn btn-sm @(canceling ? "btn-danger" : "btn-primary")" disabled="@(!CanConfirmBack)" @onclick="() => ConfirmBack(o)">
+                                    @(canceling ? "Cancelar pedido" : backTo is { } t ? $"Voltar para {StatusLabel(t).ToLowerInvariant()}" : "Escolha o status")
+                                </button>
+                                <button class="btn btn-sm btn-light" @onclick="CancelBack">Desistir</button>
+                            </div>
+                        </div>
+                    }
+
+                    @if (o.StatusHistory.Count > 0)
+                    {
+                        <div class="order-history">
+                            <div class="order-history-title">Histórico</div>
+                            @foreach (var h in o.StatusHistory)
+                            {
+                                var back = OrderFlow.IsBackward(h.From, h.To);
+                                <div class="order-history-row @(back ? "back" : "")">
+                                    <span class="when">@ToLocal(h.ChangedAt).ToString("dd/MM HH:mm")</span>
+                                    <span>
+                                        @StatusLabel(h.From) → <strong>@StatusLabel(h.To)</strong>
+                                        @if (!string.IsNullOrEmpty(h.ChangedBy)) { <span class="text-muted"> · @h.ChangedBy</span> }
+                                        @if (h.Reason is not null) { <div class="reason">Motivo: @h.Reason</div> }
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    }
                 </div>
             }
         </div>
@@ -133,7 +207,47 @@ else
 
     private async Task SetStatus(Order o, OrderStatus status)
     {
-        errors = (await OrderSvc.SetStatusAsync(StoreId, o.Id, status)).Errors;
+        errors = (await OrderSvc.SetStatusAsync(StoreId, o.Id, status, changedBy: UserName)).Errors;
+        await Reload();
+    }
+
+    // Voltar status (exige motivo)
+    private Guid? backFor;
+    private OrderStatus? backTo;
+    private string? backReason;
+    private bool CanConfirmBack => backTo is not null && (backReason?.Trim().Length ?? 0) >= 3;
+
+    private static IEnumerable<OrderStatus> BackOptions(Order o) =>
+        Enum.GetValues<OrderStatus>().Where(s => OrderFlow.IsBackward(o.Status, s));
+
+    private void StartBack(Order o)
+    {
+        backFor = o.Id;
+        var options = BackOptions(o).ToList();
+        backTo = options.Count == 1 ? options[0] : null;
+        backReason = null;
+    }
+
+    private void StartCancel(Order o)
+    {
+        backFor = o.Id;
+        backTo = OrderStatus.Canceled;
+        backReason = null;
+    }
+
+    private void CancelBack()
+    {
+        backFor = null;
+        backTo = null;
+        backReason = null;
+    }
+
+    private async Task ConfirmBack(Order o)
+    {
+        if (!CanConfirmBack) return;
+        var result = await OrderSvc.SetStatusAsync(StoreId, o.Id, backTo!.Value, backReason, UserName);
+        errors = result.Errors;
+        if (result.Succeeded) CancelBack();
         await Reload();
     }
 

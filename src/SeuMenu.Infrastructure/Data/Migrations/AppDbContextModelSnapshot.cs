@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216115458_PedidoNoBalcao";
+    public override string LastMigrationId => "20261216131230_HistoricoDeStatus";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -187,6 +187,85 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("Categories");
             });
 
+        modelBuilder.Entity("SeuMenu.Domain.Customer", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Code")
+                    .IsRequired()
+                    .HasMaxLength(6)
+                    .HasColumnType("character varying(6)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasMaxLength(256)
+                    .HasColumnType("character varying(256)");
+
+                b.Property<string>("GoogleSubject")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Code")
+                    .IsUnique();
+
+                b.HasIndex("GoogleSubject")
+                    .IsUnique();
+
+                b.ToTable("Customers");
+            });
+
+        modelBuilder.Entity("SeuMenu.Domain.LoyaltyStamp", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("CustomerId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("EarnedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset?>("ExpiresAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("OrderId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("RedeemedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("RedeemedByOrderId")
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CustomerId");
+
+                b.HasIndex("OrderId")
+                    .IsUnique();
+
+                b.HasIndex("StoreId", "CustomerId");
+
+                b.ToTable("LoyaltyStamps");
+            });
+
         modelBuilder.Entity("SeuMenu.Domain.Order", b =>
             {
                 b.Property<Guid>("Id")
@@ -199,6 +278,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid?>("CustomerId")
+                    .HasColumnType("uuid");
 
                 b.Property<string>("CustomerName")
                     .IsRequired()
@@ -230,6 +312,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<int>("PaymentMethod")
                     .HasColumnType("integer");
 
+                b.Property<string>("RewardRedeemed")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
                 b.Property<int>("Status")
                     .HasColumnType("integer");
 
@@ -249,6 +335,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("numeric(10,2)");
 
                 b.HasKey("Id");
+
+                b.HasIndex("CustomerId");
 
                 b.HasIndex("StoreId", "CreatedAt");
 
@@ -323,6 +411,39 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("OrderItemId");
 
                 b.ToTable("OrderItemAddon");
+            });
+
+        modelBuilder.Entity("SeuMenu.Domain.OrderStatusChange", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("ChangedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ChangedBy")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<int>("From")
+                    .HasColumnType("integer");
+
+                b.Property<Guid>("OrderId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Reason")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)");
+
+                b.Property<int>("To")
+                    .HasColumnType("integer");
+
+                b.HasKey("Id");
+
+                b.HasIndex("OrderId");
+
+                b.ToTable("OrderStatusChanges");
             });
 
         modelBuilder.Entity("SeuMenu.Domain.Product", b =>
@@ -467,6 +588,23 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("LogoPath")
                     .HasMaxLength(300)
                     .HasColumnType("character varying(300)");
+
+                b.Property<bool>("LoyaltyEnabled")
+                    .HasColumnType("boolean");
+
+                b.Property<decimal>("LoyaltyMinOrder")
+                    .HasPrecision(10, 2)
+                    .HasColumnType("numeric(10,2)");
+
+                b.Property<string>("LoyaltyReward")
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<int>("LoyaltyStampsRequired")
+                    .HasColumnType("integer");
+
+                b.Property<int>("LoyaltyValidityDays")
+                    .HasColumnType("integer");
 
                 b.Property<decimal>("MinimumOrder")
                     .HasPrecision(10, 2)
@@ -657,8 +795,28 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("SeuMenu.Domain.LoyaltyStamp", b =>
+            {
+                b.HasOne("SeuMenu.Domain.Customer", null)
+                    .WithMany()
+                    .HasForeignKey("CustomerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.HasOne("SeuMenu.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("StoreId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("SeuMenu.Domain.Order", b =>
             {
+                b.HasOne("SeuMenu.Domain.Customer", null)
+                    .WithMany()
+                    .HasForeignKey("CustomerId")
+                    .OnDelete(DeleteBehavior.SetNull);
+
                 b.HasOne("SeuMenu.Domain.Store", null)
                     .WithMany()
                     .HasForeignKey("StoreId")
@@ -722,6 +880,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("SeuMenu.Domain.OrderStatusChange", b =>
+            {
+                b.HasOne("SeuMenu.Domain.Order", null)
+                    .WithMany("StatusHistory")
+                    .HasForeignKey("OrderId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("SeuMenu.Domain.Product", b =>
             {
                 b.HasOne("SeuMenu.Domain.Category", "Category")
@@ -775,6 +942,8 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("SeuMenu.Domain.Order", b =>
             {
                 b.Navigation("Items");
+
+                b.Navigation("StatusHistory");
             });
 
         modelBuilder.Entity("SeuMenu.Domain.OrderItem", b =>

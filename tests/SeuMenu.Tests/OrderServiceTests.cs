@@ -96,11 +96,71 @@ public class OrderServiceTests
         Assert.Contains(tooMany.Errors, e => e.Contains("Só temos 1"));
     }
 
+    [Theory]
+    [InlineData(OrderStatus.Sent, OrderStatus.Confirmed, false)]
+    [InlineData(OrderStatus.Confirmed, OrderStatus.Completed, false)]
+    [InlineData(OrderStatus.Sent, OrderStatus.Completed, false)]
+    [InlineData(OrderStatus.Completed, OrderStatus.Canceled, false)]
+    [InlineData(OrderStatus.Confirmed, OrderStatus.Sent, true)]
+    [InlineData(OrderStatus.Completed, OrderStatus.Confirmed, true)]
+    [InlineData(OrderStatus.Canceled, OrderStatus.Sent, true)]
+    [InlineData(OrderStatus.Canceled, OrderStatus.Completed, true)]
+    public void Only_going_back_counts_as_backward(OrderStatus from, OrderStatus to, bool backward) =>
+        Assert.Equal(backward, OrderFlow.IsBackward(from, to));
+
+    [Fact]
+    public async Task Going_back_needs_a_reason_and_everything_goes_to_history()
+    {
+        var id = (await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id }))).Value!.Order.Id;
+
+        Assert.True((await service.SetStatusAsync(store.Id, id, OrderStatus.Completed, changedBy: "Dono")).Succeeded);
+
+        var noReason = await service.SetStatusAsync(store.Id, id, OrderStatus.Confirmed, "  ");
+        Assert.False(noReason.Succeeded);
+        Assert.Contains("motivo", noReason.Errors[0]);
+        Assert.False((await service.SetStatusAsync(store.Id, id, OrderStatus.Confirmed, new string('x', 301))).Succeeded);
+
+        Assert.True((await service.SetStatusAsync(store.Id, id, OrderStatus.Confirmed, " faltou o refri ", "Dono")).Succeeded);
+
+        var order = (await service.ListAsync(store.Id)).Single();
+        Assert.Equal(OrderStatus.Confirmed, order.Status);
+        Assert.Collection(order.StatusHistory,
+            h => { Assert.Equal((OrderStatus.Sent, OrderStatus.Completed), (h.From, h.To)); Assert.Null(h.Reason); Assert.Equal("Dono", h.ChangedBy); },
+            h => { Assert.Equal((OrderStatus.Completed, OrderStatus.Confirmed), (h.From, h.To)); Assert.Equal("faltou o refri", h.Reason); });
+    }
+
+    [Fact]
+    public async Task Canceling_needs_a_reason()
+    {
+        var id = (await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id }))).Value!.Order.Id;
+
+        var noReason = await service.SetStatusAsync(store.Id, id, OrderStatus.Canceled);
+        Assert.False(noReason.Succeeded);
+        Assert.Equal("Para cancelar, escreva o motivo.", noReason.Errors[0]);
+
+        Assert.True((await service.SetStatusAsync(store.Id, id, OrderStatus.Canceled, "cliente desistiu", "Dono")).Succeeded);
+        var h = Assert.Single((await service.ListAsync(store.Id)).Single().StatusHistory);
+        Assert.Equal("cliente desistiu", h.Reason);
+    }
+
+    [Fact]
+    public async Task Reactivating_a_canceled_order_needs_a_reason()
+    {
+        var id = (await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = soda.Id, Quantity = 2 }))).Value!.Order.Id;
+        await service.SetStatusAsync(store.Id, id, OrderStatus.Canceled, "cliente desistiu");
+
+        Assert.False((await service.SetStatusAsync(store.Id, id, OrderStatus.Sent)).Succeeded);
+        Assert.True((await service.SetStatusAsync(store.Id, id, OrderStatus.Sent, "cancelei sem querer")).Succeeded);
+
+        await using var db = factory.CreateDbContext();
+        Assert.Equal(1, (await db.Products.FindAsync(soda.Id))!.StockQuantity); // 3 - 2: reservou de novo
+    }
+
     [Fact]
     public async Task Canceling_restores_stock()
     {
         var placed = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = soda.Id, Quantity = 2 }));
-        var result = await service.SetStatusAsync(store.Id, placed.Value!.Order.Id, OrderStatus.Canceled);
+        var result = await service.SetStatusAsync(store.Id, placed.Value!.Order.Id, OrderStatus.Canceled, "cliente desistiu");
         Assert.True(result.Succeeded);
 
         await using var db = factory.CreateDbContext();

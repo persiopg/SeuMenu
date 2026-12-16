@@ -1,0 +1,13 @@
+@* Selos da carteirinha: círculos preenchidos/vazios. *@
+<div class="stamps @(Small ? "stamps-sm" : "")" role="img" aria-label="@Filled de @Required selos">
+    @for (var i = 1; i <= Required; i++)
+    {
+        <span class="stamp @(i <= Filled ? "on" : "")">@if (i <= Filled) { <Icon Name="check" Size="@(Small ? 11 : 14)" /> }</span>
+    }
+</div>
+
+@code {
+    [Parameter] public int Filled { get; set; }
+    [Parameter] public int Required { get; set; }
+    [Parameter] public bool Small { get; set; }
+}

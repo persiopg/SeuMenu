@@ -6,6 +6,7 @@
 @using SeuMenu.Web.Components.Pages.Storefront
 @inject StoreService Stores
 @inject OrderService OrderSvc
+@inject LoyaltyService Loyalty
 
 <PageTitle>Novo pedido - Painel</PageTitle>
 
@@ -24,6 +25,14 @@
             <h2 class="h4 fw-bold mb-1">Pedido #@placed.Number lançado</h2>
             <p class="text-muted mb-1">@DescribeFulfillment(placed) · @Formatting.Money(placed.Total)</p>
             <p class="text-muted small">Pagamento: @Formatting.PaymentLabel(placed.PaymentMethod)</p>
+            @if (placed.RewardRedeemed is not null)
+            {
+                <div class="loyalty-note ready mx-auto"><Icon Name="gift" Size="16" /> Entregue o prêmio junto: <strong>@placed.RewardRedeemed</strong></div>
+            }
+            else if (placed.CustomerId is not null && loyaltyCard is not null)
+            {
+                <div class="loyalty-note mx-auto"><Icon Name="gift" Size="16" /> Carteirinha de @loyaltyCard.FirstName: o selo entra quando o pedido for concluído.</div>
+            }
             <div class="d-flex gap-2 justify-content-center mt-3 flex-wrap">
                 <button class="btn btn-primary" @onclick="Reset"><Icon Name="plus" Size="16" /> Novo pedido</button>
                 <a class="btn btn-light" href="/painel/pedidos">Ver pedidos</a>
@@ -107,6 +116,48 @@
 
                     <div class="mt-3 vstack gap-2">
                         <input class="form-control" placeholder="Nome do cliente (opcional)" @bind="customerName" />
+                        @if (store.LoyaltyEnabled)
+                        {
+                            <div class="loyalty-box">
+                                <div class="input-group">
+                                    <span class="input-group-text"><Icon Name="gift" Size="16" /></span>
+                                    <input class="form-control" placeholder="Carteirinha (opcional)" inputmode="numeric" maxlength="7"
+                                           aria-label="Código da carteirinha" @bind="loyaltyCode" @bind:after="CheckCard" />
+                                    @if (loyaltyCard is not null)
+                                    {
+                                        <button class="btn btn-light" @onclick="ClearCard" aria-label="Remover carteirinha"><Icon Name="x" Size="16" /></button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-light" @onclick="CheckCard">Conferir</button>
+                                    }
+                                </div>
+                                @if (loyaltyError is not null)
+                                {
+                                    <div class="small text-danger mt-1">@loyaltyError</div>
+                                }
+                                else if (loyaltyCard is not null)
+                                {
+                                    <div class="loyalty-found">
+                                        <div class="d-flex justify-content-between align-items-center gap-2">
+                                            <span><Icon Name="check" Size="14" /> <strong>@loyaltyCard.FirstName</strong> · @loyaltyCard.Stamps de @loyaltyCard.Required selos</span>
+                                        </div>
+                                        <StampDots Filled="loyaltyCard.Filled" Required="loyaltyCard.Required" Small="true" />
+                                        @if (loyaltyCard.RewardAvailable)
+                                        {
+                                            <label class="loyalty-use">
+                                                <input type="checkbox" class="form-check-input" @bind="useReward" />
+                                                <span>Usar o prêmio agora: <strong>@loyaltyCard.Reward</strong></span>
+                                            </label>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="form-text mt-1">Pergunte: "Você tem a carteirinha?" e digite o código que o cliente falar.</div>
+                                }
+                            </div>
+                        }
                         @if (fulfillment == FulfillmentType.DineIn)
                         {
                             <input class="form-control" placeholder="Número da mesa" inputmode="numeric" maxlength="10" @bind="tableNumber" />
@@ -254,6 +305,12 @@
     private IReadOnlyList<string>? errors;
     private Order? placed;
 
+    // Carteirinha de fidelidade
+    private string? loyaltyCode;
+    private LoyaltyCard? loyaltyCard;
+    private string? loyaltyError;
+    private bool useReward;
+
     private decimal Subtotal => ticket.Sum(i => i.LineTotal);
     private decimal Total => Subtotal + (fulfillment == FulfillmentType.Delivery ? store!.DeliveryFee : 0m);
 
@@ -334,7 +391,7 @@
         errors = null;
         var result = await OrderSvc.PlaceCounterOrderAsync(StoreId, new PlaceOrderRequest
         {
-            CustomerName = customerName ?? "",
+            CustomerName = string.IsNullOrWhiteSpace(customerName) ? loyaltyCard?.FirstName ?? "" : customerName,
             CustomerPhone = fulfillment == FulfillmentType.DineIn ? "" : phone ?? "",
             Fulfillment = fulfillment,
             Address = address,
@@ -343,6 +400,8 @@
             ChangeFor = payment == PaymentMethods.Cash ? changeFor : null,
             Notes = notes,
             Items = ticket.Select(i => i.ToLine()).ToList(),
+            LoyaltyCode = loyaltyCode,
+            UseReward = useReward && loyaltyCard is { RewardAvailable: true },
         });
         sending = false;
         if (!result.Succeeded)
@@ -366,6 +425,26 @@
         payment = PaymentMethods.None;
         changeFor = null;
         showTicket = false;
+        ClearCard();
+    }
+
+    private async Task CheckCard()
+    {
+        loyaltyError = null;
+        loyaltyCard = null;
+        useReward = false;
+        if (string.IsNullOrWhiteSpace(loyaltyCode)) return;
+        loyaltyCard = await Loyalty.FindByCodeAsync(StoreId, loyaltyCode);
+        if (loyaltyCard is null) loyaltyError = "Carteirinha não encontrada. Confira o código com o cliente.";
+        else loyaltyCode = Domain.Loyalty.FormatCode(Domain.Loyalty.NormalizeCode(loyaltyCode));
+    }
+
+    private void ClearCard()
+    {
+        loyaltyCode = null;
+        loyaltyCard = null;
+        loyaltyError = null;
+        useReward = false;
     }
 
     private static string DescribeFulfillment(Order o) => o.Fulfillment switch

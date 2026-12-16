@@ -34,6 +34,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ProductIngredient> ProductIngredients => Set<ProductIngredient>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderStatusChange> OrderStatusChanges => Set<OrderStatusChange>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<LoyaltyStamp> LoyaltyStamps => Set<LoyaltyStamp>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -63,6 +66,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(s => s.OpeningHours).HasMaxLength(250);
             e.Property(s => s.PixKey).HasMaxLength(120);
             e.Property(s => s.LogoPath).HasMaxLength(300);
+            e.Property(s => s.LoyaltyReward).HasMaxLength(120);
             e.Property(s => s.Version).IsConcurrencyToken();
             e.HasMany(s => s.Categories).WithOne().HasForeignKey(c => c.StoreId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -98,6 +102,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(o => o.CustomerPhone).HasMaxLength(30);
             e.Property(o => o.Notes).HasMaxLength(500);
             e.Property(o => o.TableNumber).HasMaxLength(10);
+            e.Property(o => o.RewardRedeemed).HasMaxLength(120);
+            // Cliente excluiu a conta: o pedido fica, sem o vínculo.
+            e.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.SetNull);
             e.OwnsOne(o => o.Address, a =>
             {
                 a.Property(x => x.Street).HasMaxLength(200);
@@ -107,6 +114,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 a.Property(x => x.Reference).HasMaxLength(200);
             });
             e.HasMany(o => o.Items).WithOne().HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(o => o.StatusHistory).WithOne().HasForeignKey(h => h.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<OrderItem>(e =>
@@ -117,5 +125,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         });
 
         b.Entity<OrderItemAddon>().Property(a => a.Name).HasMaxLength(80);
+
+        b.Entity<OrderStatusChange>(e =>
+        {
+            e.Property(h => h.Reason).HasMaxLength(OrderFlow.MaxReasonLength);
+            e.Property(h => h.ChangedBy).HasMaxLength(120);
+            e.HasIndex(h => h.OrderId);
+        });
+
+        b.Entity<Customer>(e =>
+        {
+            e.HasIndex(c => c.GoogleSubject).IsUnique();
+            e.HasIndex(c => c.Code).IsUnique();
+            e.Property(c => c.GoogleSubject).HasMaxLength(100);
+            e.Property(c => c.Email).HasMaxLength(256);
+            e.Property(c => c.Name).HasMaxLength(120);
+            e.Property(c => c.Code).HasMaxLength(Loyalty.CodeLength);
+            e.Ignore(c => c.FirstName);
+        });
+
+        b.Entity<LoyaltyStamp>(e =>
+        {
+            e.HasIndex(s => s.OrderId).IsUnique();
+            e.HasIndex(s => new { s.StoreId, s.CustomerId });
+            e.HasOne<Store>().WithMany().HasForeignKey(s => s.StoreId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Customer>().WithMany().HasForeignKey(s => s.CustomerId).OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }

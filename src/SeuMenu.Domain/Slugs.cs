@@ -9,6 +9,7 @@ public static partial class Slugs
     {
         "admin", "painel", "login", "logout", "uploads", "api", "lib", "error", "not-found",
         "conta", "account", "static", "assets", "_framework", "_content", "_blazor", "health",
+        "carteirinha", "privacidade", "termos", "signin-google",
     };
 
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]

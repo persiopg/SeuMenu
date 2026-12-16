@@ -64,6 +64,17 @@ public class Store : Entity
         PaymentMethods.Pix | PaymentMethods.Cash | PaymentMethods.CreditCard | PaymentMethods.DebitCard;
     public string? PixKey { get; set; }
 
+    // Carteirinha de fidelidade — o lojista define as regras
+    public bool LoyaltyEnabled { get; set; }
+    /// <summary>Selos para ganhar o prêmio.</summary>
+    public int LoyaltyStampsRequired { get; set; } = 10;
+    /// <summary>O prêmio, em texto livre (ex.: "1 X-Burger").</summary>
+    public string? LoyaltyReward { get; set; }
+    /// <summary>Valor mínimo do pedido (sem a taxa de entrega) para ganhar selo. 0 = qualquer valor.</summary>
+    public decimal LoyaltyMinOrder { get; set; }
+    /// <summary>Dias até o selo vencer. 0 = não vence.</summary>
+    public int LoyaltyValidityDays { get; set; }
+
     public int LastOrderNumber { get; set; }
     /// <summary>Token de concorrência (numeração de pedidos).</summary>
     public Guid Version { get; set; } = Guid.NewGuid();

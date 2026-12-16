@@ -1,0 +1,122 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.Google;
+using SeuMenu.Infrastructure.Services;
+
+namespace SeuMenu.Web;
+
+/// <summary>
+/// Login do cliente da carteirinha (Google). É separado do login de lojista/admin: outro cookie,
+/// e a identidade do cliente nunca conta como "usuário autenticado" para as páginas do painel.
+/// </summary>
+public static class CustomerAuth
+{
+    public const string Scheme = "Cliente";
+    public const string CustomerIdClaim = "seumenu:cliente_id";
+    public const string FirstNameClaim = "seumenu:cliente_nome";
+
+    public static bool GoogleConfigured(IConfiguration config) =>
+        !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientId"])
+        && !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientSecret"]);
+
+    public static Guid? GetCustomerId(this ClaimsPrincipal user) =>
+        Guid.TryParse(user.FindFirstValue(CustomerIdClaim), out var id) ? id : null;
+
+    public static string? GetCustomerFirstName(this ClaimsPrincipal user) => user.FindFirstValue(FirstNameClaim);
+
+    public static AuthenticationBuilder AddCustomerAuth(this AuthenticationBuilder auth, IConfiguration config)
+    {
+        auth.AddCookie(Scheme, o =>
+        {
+            o.Cookie.Name = ".SeuMenu.Cliente";
+            o.Cookie.SameSite = SameSiteMode.Lax;
+            o.ExpireTimeSpan = TimeSpan.FromDays(180);
+            o.SlidingExpiration = true;
+            o.LoginPath = "/carteirinha";
+        });
+
+        if (GoogleConfigured(config))
+        {
+            auth.AddGoogle(o =>
+            {
+                o.ClientId = config["Authentication:Google:ClientId"]!;
+                o.ClientSecret = config["Authentication:Google:ClientSecret"]!;
+                o.SignInScheme = Scheme;
+                o.Events.OnCreatingTicket = async ctx =>
+                {
+                    var subject = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
+                        ?? throw new InvalidOperationException("Google não informou o usuário.");
+                    var loyalty = ctx.HttpContext.RequestServices.GetRequiredService<LoyaltyService>();
+                    var customer = await loyalty.SignInWithGoogleAsync(subject,
+                        ctx.Principal.FindFirstValue(ClaimTypes.Email), ctx.Principal.FindFirstValue(ClaimTypes.Name));
+                    // O cookie guarda só o id e o primeiro nome (nada de e-mail/foto do Google).
+                    ctx.Principal = Principal(customer.Id, customer.FirstName);
+                };
+                o.Events.OnRemoteFailure = ctx =>
+                {
+                    ctx.Response.Redirect("/carteirinha?erro=login");
+                    ctx.HandleResponse();
+                    return Task.CompletedTask;
+                };
+            });
+        }
+        return auth;
+    }
+
+    private static ClaimsPrincipal Principal(Guid id, string firstName) =>
+        new(new ClaimsIdentity([new Claim(CustomerIdClaim, id.ToString()), new Claim(FirstNameClaim, firstName)], Scheme));
+
+    /// <summary>
+    /// Junta o cliente da carteirinha ao usuário da requisição como uma identidade NÃO autenticada:
+    /// as páginas leem o id dele, mas [Authorize] continua valendo só para lojista/admin.
+    /// </summary>
+    public static IApplicationBuilder UseCustomerIdentity(this IApplicationBuilder app) => app.Use(async (ctx, next) =>
+    {
+        var result = await ctx.AuthenticateAsync(Scheme);
+        if (result.Succeeded && result.Principal.GetCustomerId() is not null)
+        {
+            var claims = result.Principal.Claims.Where(c => c.Type is CustomerIdClaim or FirstNameClaim);
+            ctx.User.AddIdentity(new ClaimsIdentity(claims)); // sem authenticationType = não autenticada
+        }
+        await next();
+    });
+
+    public static void MapCustomerEndpoints(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/carteirinha/entrar", async (HttpContext ctx, IConfiguration config, IWebHostEnvironment env,
+            LoyaltyService loyalty, string? voltar) =>
+        {
+            var returnUrl = SafeReturnUrl(voltar);
+            if (GoogleConfigured(config))
+                return Results.Challenge(new AuthenticationProperties { RedirectUri = returnUrl }, [GoogleDefaults.AuthenticationScheme]);
+
+            // Sem Google configurado: em desenvolvimento entra um cliente de teste, para dar para testar tudo.
+            if (!env.IsDevelopment()) return Results.Redirect("/carteirinha?erro=indisponivel");
+            var test = await loyalty.SignInWithGoogleAsync("dev-cliente-teste", "cliente@teste.local", "Cliente Teste");
+            await ctx.SignInAsync(Scheme, Principal(test.Id, test.FirstName));
+            return Results.Redirect(returnUrl);
+        });
+
+        app.MapPost("/carteirinha/sair", async (HttpContext ctx, IAntiforgery antiforgery) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(ctx)) return Results.BadRequest();
+            await ctx.SignOutAsync(Scheme);
+            return Results.Redirect("/carteirinha");
+        });
+
+        // LGPD: o próprio cliente apaga a conta e os selos.
+        app.MapPost("/carteirinha/excluir", async (HttpContext ctx, IAntiforgery antiforgery, LoyaltyService loyalty) =>
+        {
+            if (!await antiforgery.IsRequestValidAsync(ctx)) return Results.BadRequest();
+            if (ctx.User.GetCustomerId() is { } id) await loyalty.DeleteCustomerAsync(id);
+            await ctx.SignOutAsync(Scheme);
+            return Results.Redirect("/carteirinha?excluida=1");
+        });
+    }
+
+    /// <summary>Só volta para páginas do próprio site (evita redirecionar para outro domínio).</summary>
+    public static string SafeReturnUrl(string? url) =>
+        !string.IsNullOrEmpty(url) && url[0] == '/' && !url.StartsWith("//") && !url.StartsWith("/\\") ? url : "/carteirinha";
+}

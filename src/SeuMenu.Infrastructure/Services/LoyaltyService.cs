@@ -1,0 +1,263 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using SeuMenu.Domain;
+using SeuMenu.Infrastructure.Data;
+
+namespace SeuMenu.Infrastructure.Services;
+
+/// <summary>Situação da carteirinha de um cliente numa loja. Só o primeiro nome: a loja não vê outros dados.</summary>
+public record LoyaltyCard(Guid CustomerId, string FirstName, int Stamps, int Required, string Reward)
+{
+    public bool RewardAvailable => Stamps >= Required;
+    /// <summary>Selos para mostrar no cartão (quem já pode resgatar vê o cartão cheio).</summary>
+    public int Filled => Math.Min(Stamps, Required);
+}
+
+/// <summary>Um cartão em "Minha carteirinha".</summary>
+public record WalletCard(string StoreName, string Slug, string? LogoPath, string Color, bool ProgramActive,
+    int Stamps, int Required, string Reward, decimal MinOrder, int ValidityDays, DateTimeOffset? NextExpiry)
+{
+    public bool RewardAvailable => ProgramActive && Stamps >= Required;
+    public int Filled => Math.Min(Stamps, Required);
+}
+
+public record LoyaltyStats(int Participants, int ActiveStamps, int RewardsAvailable, int RewardsRedeemed);
+
+public class LoyaltySettings
+{
+    public bool Enabled { get; set; }
+    public int StampsRequired { get; set; } = 10;
+    public string? Reward { get; set; }
+    public decimal MinOrder { get; set; }
+    public int ValidityDays { get; set; }
+
+    public static LoyaltySettings From(Store s) => new()
+    {
+        Enabled = s.LoyaltyEnabled,
+        StampsRequired = s.LoyaltyStampsRequired,
+        Reward = s.LoyaltyReward,
+        MinOrder = s.LoyaltyMinOrder,
+        ValidityDays = s.LoyaltyValidityDays,
+    };
+}
+
+public class LoyaltyService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock)
+{
+    // ---------- Conta do cliente ----------
+
+    /// <summary>Login com Google: acha pelo "sub" do Google ou cria a conta, com código único.</summary>
+    public async Task<Customer> SignInWithGoogleAsync(string subject, string? email, string? name, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.GoogleSubject == subject, ct);
+        var cleanName = Trim(name, 120) is { Length: > 0 } n ? n : (email ?? "Cliente").Split('@')[0];
+        if (customer is null)
+        {
+            customer = new Customer
+            {
+                GoogleSubject = subject,
+                Code = await NewCodeAsync(db, ct),
+                CreatedAt = clock.GetUtcNow(),
+            };
+            db.Customers.Add(customer);
+        }
+        customer.Email = Trim(email, 256) ?? "";
+        customer.Name = cleanName;
+        await db.SaveChangesAsync(ct);
+        return customer;
+    }
+
+    public async Task<Customer?> GetCustomerAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct);
+    }
+
+    /// <summary>LGPD: apaga a conta e os selos. Os pedidos ficam na loja, sem o vínculo com o cliente.</summary>
+    public async Task DeleteCustomerAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (customer is null) return;
+        // Feito aqui também (não só pelo banco) para valer em qualquer provedor.
+        db.LoyaltyStamps.RemoveRange(await db.LoyaltyStamps.Where(s => s.CustomerId == id).ToListAsync(ct));
+        foreach (var order in await db.Orders.Where(o => o.CustomerId == id).ToListAsync(ct))
+            order.CustomerId = null;
+        db.Customers.Remove(customer);
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ---------- Cartões ----------
+
+    /// <summary>Cartão do cliente numa loja (cardápio online).</summary>
+    public async Task<LoyaltyCard?> GetCardAsync(Guid storeId, Guid customerId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == customerId, ct);
+        return customer is null ? null : await CardAsync(db, storeId, customer, ct);
+    }
+
+    /// <summary>Balcão: o atendente digita o código que o cliente falou.</summary>
+    public async Task<LoyaltyCard?> FindByCodeAsync(Guid storeId, string? code, CancellationToken ct = default)
+    {
+        var normalized = Loyalty.NormalizeCode(code);
+        if (normalized.Length != Loyalty.CodeLength) return null;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var customer = await db.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Code == normalized, ct);
+        return customer is null ? null : await CardAsync(db, storeId, customer, ct);
+    }
+
+    private async Task<LoyaltyCard?> CardAsync(AppDbContext db, Guid storeId, Customer customer, CancellationToken ct)
+    {
+        var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is not { LoyaltyEnabled: true }) return null;
+        var stamps = await LoyaltyRules.ValidStamps(db, storeId, customer.Id, clock.GetUtcNow()).CountAsync(ct);
+        return new LoyaltyCard(customer.Id, customer.FirstName, stamps, store.LoyaltyStampsRequired, store.LoyaltyReward ?? "");
+    }
+
+    /// <summary>"Minha carteirinha": lojas em que o cliente tem selos, mais a loja de onde ele veio (se tiver programa).</summary>
+    public async Task<List<WalletCard>> GetWalletAsync(Guid customerId, string? highlightSlug = null, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var now = clock.GetUtcNow();
+        var stamps = await db.LoyaltyStamps.AsNoTracking()
+            .Where(s => s.CustomerId == customerId && s.RedeemedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
+            .ToListAsync(ct);
+        var storeIds = await db.LoyaltyStamps.AsNoTracking().Where(s => s.CustomerId == customerId)
+            .Select(s => s.StoreId).Distinct().ToListAsync(ct);
+        var slug = highlightSlug?.Trim().ToLowerInvariant();
+
+        var stores = await db.Stores.AsNoTracking()
+            .Where(s => s.IsActive && (storeIds.Contains(s.Id) || (s.Slug == slug && s.LoyaltyEnabled)))
+            .ToListAsync(ct);
+
+        return stores
+            .Select(s =>
+            {
+                var mine = stamps.Where(x => x.StoreId == s.Id).ToList();
+                return new WalletCard(s.Name, s.Slug, s.LogoPath, s.PrimaryColor, s.LoyaltyEnabled,
+                    mine.Count, s.LoyaltyStampsRequired, s.LoyaltyReward ?? "", s.LoyaltyMinOrder, s.LoyaltyValidityDays,
+                    mine.Where(x => x.ExpiresAt != null).Min(x => x.ExpiresAt));
+            })
+            .OrderByDescending(c => c.Slug == slug)
+            .ThenByDescending(c => c.RewardAvailable)
+            .ThenByDescending(c => c.Stamps)
+            .ToList();
+    }
+
+    // ---------- Painel do lojista ----------
+
+    public async Task<Result<Store>> SaveSettingsAsync(Guid storeId, LoyaltySettings input, CancellationToken ct = default)
+    {
+        var reward = Trim(input.Reward, 120);
+        var errors = new List<string>();
+        if (input.StampsRequired is < Loyalty.MinStamps or > Loyalty.MaxStamps)
+            errors.Add($"A quantidade de selos deve ser entre {Loyalty.MinStamps} e {Loyalty.MaxStamps}.");
+        if (input.Enabled && string.IsNullOrEmpty(reward)) errors.Add("Informe o prêmio (ex.: 1 X-Burger).");
+        if (input.MinOrder < 0) errors.Add("O valor mínimo não pode ser negativo.");
+        if (input.ValidityDays is < 0 or > Loyalty.MaxValidityDays)
+            errors.Add($"A validade deve ser entre 0 (não vence) e {Loyalty.MaxValidityDays} dias.");
+        if (errors.Count > 0) return Result<Store>.Fail(errors);
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is null) return Result<Store>.Fail("Loja não encontrada.");
+
+        store.LoyaltyEnabled = input.Enabled;
+        store.LoyaltyStampsRequired = input.StampsRequired;
+        store.LoyaltyReward = reward;
+        store.LoyaltyMinOrder = input.MinOrder;
+        store.LoyaltyValidityDays = input.ValidityDays;
+        await db.SaveChangesAsync(ct);
+        return Result<Store>.Ok(store);
+    }
+
+    /// <summary>Números gerais para o lojista (sem dados pessoais).</summary>
+    public async Task<LoyaltyStats> GetStatsAsync(Guid storeId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        var now = clock.GetUtcNow();
+        var all = db.LoyaltyStamps.AsNoTracking().Where(s => s.StoreId == storeId);
+        var participants = await all.Select(s => s.CustomerId).Distinct().CountAsync(ct);
+        var active = await all.Where(s => s.RedeemedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now))
+            .GroupBy(s => s.CustomerId).Select(g => g.Count()).ToListAsync(ct);
+        var redeemed = await db.Orders.AsNoTracking()
+            .CountAsync(o => o.StoreId == storeId && o.RewardRedeemed != null && o.Status != OrderStatus.Canceled, ct);
+        var required = Math.Max(1, store?.LoyaltyStampsRequired ?? 10);
+        return new LoyaltyStats(participants, active.Sum(), active.Count(c => c >= required), redeemed);
+    }
+
+    private static async Task<string> NewCodeAsync(AppDbContext db, CancellationToken ct)
+    {
+        while (true)
+        {
+            var code = RandomNumberGenerator.GetInt32(100_000, 1_000_000).ToString();
+            if (!await db.Customers.AnyAsync(c => c.Code == code, ct)) return code;
+        }
+    }
+
+    private static string? Trim(string? value, int max)
+    {
+        var t = value?.Trim();
+        return string.IsNullOrEmpty(t) ? null : t.Length > max ? t[..max] : t;
+    }
+}
+
+/// <summary>Regras de selo/resgate usadas junto com os pedidos (mesmo DbContext, mesma transação).</summary>
+internal static class LoyaltyRules
+{
+    public static IQueryable<LoyaltyStamp> ValidStamps(AppDbContext db, Guid storeId, Guid customerId, DateTimeOffset now) =>
+        db.LoyaltyStamps.Where(s => s.StoreId == storeId && s.CustomerId == customerId
+                                    && s.RedeemedAt == null && (s.ExpiresAt == null || s.ExpiresAt > now));
+
+    /// <summary>Reserva os selos mais antigos (os que vencem primeiro) para o prêmio do pedido.</summary>
+    public static async Task<bool> RedeemAsync(AppDbContext db, Store store, Guid customerId, Order order, DateTimeOffset now, CancellationToken ct)
+    {
+        var stamps = await ValidStamps(db, store.Id, customerId, now)
+            .OrderBy(s => s.ExpiresAt == null).ThenBy(s => s.ExpiresAt).ThenBy(s => s.EarnedAt)
+            .Take(store.LoyaltyStampsRequired)
+            .ToListAsync(ct);
+        if (stamps.Count < store.LoyaltyStampsRequired) return false;
+        foreach (var s in stamps)
+        {
+            s.RedeemedAt = now;
+            s.RedeemedByOrderId = order.Id;
+        }
+        order.RewardRedeemed = store.LoyaltyReward;
+        return true;
+    }
+
+    /// <summary>Pedido cancelado: os selos usados no prêmio voltam para o cliente.</summary>
+    public static async Task ReleaseAsync(AppDbContext db, Order order, CancellationToken ct)
+    {
+        foreach (var s in await db.LoyaltyStamps.Where(s => s.RedeemedByOrderId == order.Id).ToListAsync(ct))
+        {
+            s.RedeemedAt = null;
+            s.RedeemedByOrderId = null;
+        }
+    }
+
+    /// <summary>Pedido concluído: ganha um selo (se a loja tem programa e o valor mínimo foi atingido).</summary>
+    public static async Task AwardAsync(AppDbContext db, Store store, Order order, DateTimeOffset now, CancellationToken ct)
+    {
+        if (order.CustomerId is not { } customerId || !store.LoyaltyEnabled) return;
+        if (order.Subtotal < store.LoyaltyMinOrder) return;
+        if (await db.LoyaltyStamps.AnyAsync(s => s.OrderId == order.Id, ct)) return;
+        db.LoyaltyStamps.Add(new LoyaltyStamp
+        {
+            StoreId = store.Id,
+            CustomerId = customerId,
+            OrderId = order.Id,
+            EarnedAt = now,
+            ExpiresAt = store.LoyaltyValidityDays > 0 ? now.AddDays(store.LoyaltyValidityDays) : null,
+        });
+    }
+
+    /// <summary>Pedido saiu de "concluído": tira o selo, se ainda não foi usado num prêmio.</summary>
+    public static async Task RevokeAsync(AppDbContext db, Order order, CancellationToken ct)
+    {
+        var stamp = await db.LoyaltyStamps.FirstOrDefaultAsync(s => s.OrderId == order.Id, ct);
+        if (stamp is { RedeemedAt: null }) db.LoyaltyStamps.Remove(stamp);
+    }
+}

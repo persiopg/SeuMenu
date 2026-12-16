@@ -28,6 +28,19 @@ tests/SeuMenu.Tests         unitários + integração (banco em memória)
 
 Testes: `dotnet test`
 
+### Carteirinha de fidelidade (login com Google)
+O cliente entra em `/carteirinha` com o Google. Para ligar o login de verdade, crie um
+"ID do cliente OAuth" (tipo *Aplicativo da Web*) no Google Cloud Console, com o redirecionamento
+`https://SEU-DOMINIO/signin-google` (local: `http://localhost:5054/signin-google`), e guarde:
+
+```
+dotnet user-secrets set "Authentication:Google:ClientId" "..." --project src/SeuMenu.Web
+dotnet user-secrets set "Authentication:Google:ClientSecret" "..." --project src/SeuMenu.Web
+```
+
+Sem isso, em Development o botão "Entrar com Google" entra como **Cliente Teste** (para testar);
+em produção o login fica indisponível.
+
 Nova migration: `dotnet ef migrations add Nome -p src/SeuMenu.Infrastructure -s src/SeuMenu.Web -o Data/Migrations`
 
 ## Regras importantes
@@ -35,4 +48,7 @@ Nova migration: `dotnet ef migrations add Nome -p src/SeuMenu.Infrastructure -s 
 - O pedido desconta estoque na hora; cancelar no painel devolve.
 - Nome, slug, logo e cores só o SuperAdmin altera.
 - Imagens enviadas são otimizadas no servidor (SkiaSharp): viram WebP, sem metadados, com no máximo 512px (logo) ou 1200px (produto). Limites em `Storage` no appsettings.
+- Carteirinha: o selo entra só quando o pedido é **concluído**; cancelar um pedido com prêmio devolve os selos.
+  A loja não vê dados do cliente (só o primeiro nome). O cliente pode excluir a conta em `/carteirinha` (LGPD).
+- A Política de Privacidade (`/privacidade`) é um **rascunho**: revisar com advogado antes de publicar.
 - Em produção, defina `SuperAdmin:Email`/`SuperAdmin:Password` por variável de ambiente/secret.

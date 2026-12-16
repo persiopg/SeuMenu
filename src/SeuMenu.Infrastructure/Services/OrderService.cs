@@ -27,12 +27,24 @@ public class PlaceOrderRequest
     public decimal? ChangeFor { get; set; }
     public string? Notes { get; set; }
     public List<CartLine> Items { get; set; } = [];
+
+    /// <summary>
+    /// Cliente logado na carteirinha (cardápio online). Preenchido pelo servidor a partir do login,
+    /// nunca com dado vindo do navegador.
+    /// </summary>
+    public Guid? CustomerId { get; set; }
+    /// <summary>Código da carteirinha falado no balcão (pedido lançado no painel).</summary>
+    public string? LoyaltyCode { get; set; }
+    /// <summary>Usar o prêmio da carteirinha neste pedido.</summary>
+    public bool UseReward { get; set; }
 }
 
 public record PlacedOrder(Order Order, string WhatsAppUrl);
 
-public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
+public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
     public const int MaxQuantityPerLine = 99;
 
     /// <summary>Pedido feito pelo cliente no cardápio online (delivery, retirada ou mesa).</summary>
@@ -210,6 +222,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
 
         if (errors.Count > 0) return Result<PlacedOrder>.Fail(errors.Distinct());
 
+        if (await ApplyLoyaltyAsync(db, store, order, req, counter, ct) is { } loyaltyError)
+            return Result<PlacedOrder>.Fail(loyaltyError);
+
         store.LastOrderNumber++;
         store.Version = Guid.NewGuid();
         order.Number = store.LastOrderNumber;
@@ -217,6 +232,32 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
         await db.SaveChangesAsync(ct);
 
         return Result<PlacedOrder>.Ok(new PlacedOrder(order, WhatsAppMessageBuilder.BuildUrl(store, order)));
+    }
+
+    /// <summary>Liga o pedido à carteirinha e, se pedido, usa o prêmio. Retorna a mensagem de erro, se houver.</summary>
+    private async Task<string?> ApplyLoyaltyAsync(AppDbContext db, Store store, Order order, PlaceOrderRequest req, bool counter, CancellationToken ct)
+    {
+        if (!store.LoyaltyEnabled)
+            return req.UseReward ? "Esta loja não tem carteirinha de fidelidade ativa." : null;
+
+        Guid? customerId = null;
+        if (counter && !string.IsNullOrWhiteSpace(req.LoyaltyCode))
+        {
+            var code = Loyalty.NormalizeCode(req.LoyaltyCode);
+            customerId = await db.Customers.Where(c => c.Code == code).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+            if (customerId is null) return "Carteirinha não encontrada. Confira o código com o cliente.";
+        }
+        else if (!counter && req.CustomerId is { } id && await db.Customers.AnyAsync(c => c.Id == id, ct))
+        {
+            customerId = id;
+        }
+
+        order.CustomerId = customerId;
+        if (!req.UseReward) return null;
+        if (customerId is null) return "Para usar o prêmio, informe a carteirinha.";
+        return await LoyaltyRules.RedeemAsync(db, store, customerId.Value, order, clock.GetUtcNow(), ct)
+            ? null
+            : "Ainda não há selos suficientes para o prêmio.";
     }
 
     public async Task<List<Order>> ListAsync(Guid storeId, int take = 100, CancellationToken ct = default)
@@ -227,18 +268,42 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
             .OrderByDescending(o => o.Number)
             .Take(take)
             .Include(o => o.Items).ThenInclude(i => i.Addons)
+            .Include(o => o.StatusHistory.OrderBy(h => h.ChangedAt))
             .AsSplitQuery()
             .ToListAsync(ct);
     }
 
-    /// <summary>Atualiza o status. Cancelar devolve o estoque; "descancelar" volta a reservar.</summary>
-    public async Task<Result<bool>> SetStatusAsync(Guid storeId, Guid orderId, OrderStatus status, CancellationToken ct = default)
+    /// <summary>
+    /// Atualiza o status. Avançar é livre; voltar (ou reativar um cancelado) exige motivo.
+    /// Tudo fica no histórico. Cancelar devolve o estoque; "descancelar" volta a reservar.
+    /// </summary>
+    public async Task<Result<bool>> SetStatusAsync(Guid storeId, Guid orderId, OrderStatus status,
+        string? reason = null, string? changedBy = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var order = await db.Orders.Include(o => o.Items)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == storeId, ct);
         if (order is null) return Result<bool>.Fail("Pedido não encontrado.");
+        if (!Enum.IsDefined(status)) return Result<bool>.Fail("Status inválido.");
         if (order.Status == status) return Result<bool>.Ok(true);
+
+        reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        if (OrderFlow.NeedsReason(order.Status, status) && (reason is null || reason.Length < 3))
+            return Result<bool>.Fail(status == OrderStatus.Canceled
+                ? "Para cancelar, escreva o motivo."
+                : "Para voltar o status, escreva o motivo.");
+        if (reason is { Length: > OrderFlow.MaxReasonLength })
+            return Result<bool>.Fail($"O motivo pode ter no máximo {OrderFlow.MaxReasonLength} caracteres.");
+
+        db.Add(new OrderStatusChange
+        {
+            OrderId = order.Id,
+            From = order.Status,
+            To = status,
+            Reason = reason,
+            ChangedBy = string.IsNullOrWhiteSpace(changedBy) ? null : changedBy.Trim()[..Math.Min(120, changedBy.Trim().Length)],
+            ChangedAt = clock.GetUtcNow(),
+        });
 
         var wasCanceled = order.Status == OrderStatus.Canceled;
         var willBeCanceled = status == OrderStatus.Canceled;
@@ -253,6 +318,21 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
                 var newStock = product.StockQuantity!.Value + sign * qty;
                 if (newStock < 0) return Result<bool>.Fail($"Estoque insuficiente de {product.Name} para reativar o pedido.");
                 product.StockQuantity = newStock;
+            }
+        }
+
+        // Carteirinha: selo ao concluir; prêmio volta para o cliente se o pedido for cancelado.
+        if (order.CustomerId is not null || order.RewardRedeemed is not null)
+        {
+            var store = await db.Stores.FirstAsync(s => s.Id == storeId, ct);
+            var now = clock.GetUtcNow();
+            if (order.Status == OrderStatus.Completed) await LoyaltyRules.RevokeAsync(db, order, ct);
+            if (status == OrderStatus.Completed) await LoyaltyRules.AwardAsync(db, store, order, now, ct);
+            if (order.RewardRedeemed is not null && wasCanceled != willBeCanceled)
+            {
+                if (willBeCanceled) await LoyaltyRules.ReleaseAsync(db, order, ct);
+                else if (order.CustomerId is not { } customerId || !await LoyaltyRules.RedeemAsync(db, store, customerId, order, now, ct))
+                    return Result<bool>.Fail("O cliente não tem mais selos para o prêmio deste pedido.");
             }
         }
 

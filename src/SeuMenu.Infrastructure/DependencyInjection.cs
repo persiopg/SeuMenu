@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SeuMenu.Infrastructure.Data;
 using SeuMenu.Infrastructure.Services;
 using SeuMenu.Infrastructure.Storage;
@@ -22,6 +23,8 @@ public static class DependencyInjection
         services.AddScoped<CatalogService>();
         services.AddScoped<OrderService>();
         services.AddScoped<UserAdminService>();
+        services.AddScoped<LoyaltyService>();
+        services.TryAddSingleton(TimeProvider.System);
 
         var storage = config.GetSection("Storage").Get<ImageStorageOptions>() ?? new ImageStorageOptions();
         if (!Path.IsPathRooted(storage.RootPath))

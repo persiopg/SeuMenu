@@ -75,6 +75,8 @@ public static class WhatsAppMessageBuilder
             : $"*Cliente:* {order.CustomerName} - {order.CustomerPhone}");
         if (!string.IsNullOrWhiteSpace(order.Notes))
             sb.AppendLine($"*Observações:* {order.Notes.Trim()}");
+        if (!string.IsNullOrWhiteSpace(order.RewardRedeemed))
+            sb.AppendLine($"*Prêmio da carteirinha:* {order.RewardRedeemed} (entregar junto, sem cobrar)");
 
         return sb.ToString().TrimEnd();
     }
