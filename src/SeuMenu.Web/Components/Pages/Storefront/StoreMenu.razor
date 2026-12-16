@@ -1,4 +1,6 @@
 @page "/{Slug}"
+@page "/{Slug}/mesa"
+@page "/{Slug}/mesa/{Mesa}"
 @rendermode InteractiveServer
 @using System.Text.Json
 @inject StoreService Stores
@@ -17,29 +19,77 @@
     <meta name="description" content="@(store.Description ?? $"Cardápio de {store.Name}")" />
 </HeadContent>
 
-<div class="menu-page" style="--brand:@store.PrimaryColor;--brand-2:@store.SecondaryColor">
-    <header class="menu-header">
-        <div class="menu-container d-flex align-items-center gap-3">
-            @if (!string.IsNullOrEmpty(store.LogoPath))
-            {
-                <img src="@store.LogoPath" class="menu-logo" alt="@store.Name" />
-            }
-            <div>
-                <h1 class="menu-title">@store.Name</h1>
-                @if (!string.IsNullOrEmpty(store.Description)) { <div class="menu-desc">@store.Description</div> }
-                <div class="menu-meta">
-                    <span class="status-dot @(store.IsOpen ? "open" : "closed")"></span>@(store.IsOpen ? "Aberto" : "Fechado no momento")
-                    @if (!string.IsNullOrEmpty(store.OpeningHours)) { <span> · @store.OpeningHours</span> }
+<div class="menu-page @(dineIn ? "dine-in" : "")" style="--brand:@store.PrimaryColor;--brand-2:@store.SecondaryColor">
+    <header>
+        <div class="sf-cover"></div>
+        <div class="menu-container">
+            <div class="sf-store">
+                @if (!string.IsNullOrEmpty(store.LogoPath))
+                {
+                    <img src="@store.LogoPath" class="sf-logo" alt="@store.Name" />
+                }
+                else
+                {
+                    <div class="sf-logo-fallback" aria-hidden="true">@store.Name[..1].ToUpperInvariant()</div>
+                }
+                <div class="sf-store-info">
+                    @if (dineIn)
+                    {
+                        <div class="sf-table"><Icon Name="hash" Size="14" />@(tableNumber is null ? "Consumo no local" : $"Mesa {tableNumber}")</div>
+                    }
+                    <h1 class="sf-name">@store.Name</h1>
+                    @if (!string.IsNullOrEmpty(store.Description)) { <div class="sf-desc">@store.Description</div> }
+                    <div class="sf-chips">
+                        <span class="sf-chip @(store.IsOpen ? "open" : "closed")"><span class="dot"></span>@(store.IsOpen ? "Aberto agora" : "Fechado")</span>
+                        @if (!string.IsNullOrEmpty(store.OpeningHours))
+                        {
+                            <span class="sf-chip"><Icon Name="clock" Size="14" />@store.OpeningHours</span>
+                        }
+                        @if (!dineIn && store.AcceptsDelivery)
+                        {
+                            <span class="sf-chip"><Icon Name="bike" Size="14" />@(store.DeliveryFee > 0 ? $"Entrega {Formatting.Money(store.DeliveryFee)}" : "Entrega grátis")</span>
+                        }
+                        @if (!dineIn && store.AcceptsPickup)
+                        {
+                            <span class="sf-chip"><Icon Name="store" Size="14" />Retirada</span>
+                        }
+                        @if (!dineIn && store.MinimumOrder > 0)
+                        {
+                            <span class="sf-chip"><Icon Name="bag" Size="14" />Mínimo @Formatting.Money(store.MinimumOrder)</span>
+                        }
+                    </div>
                 </div>
             </div>
+            @if (!store.IsOpen)
+            {
+                <div class="sf-closed-banner"><Icon Name="clock" Size="16" />A loja está fechada agora. Você pode ver o cardápio, mas os pedidos estão pausados.</div>
+            }
+            else if (!CanOrder)
+            {
+                <div class="sf-closed-banner info"><Icon Name="menu-book" Size="16" />@(dineIn ? "Pedidos pela mesa não estão ativos. Chame o atendente para pedir." : "Este cardápio é só para consulta.")</div>
+            }
         </div>
     </header>
 
-    <nav class="cat-nav">
-        <div class="menu-container">
-            @foreach (var c in store.Categories)
+    <nav class="cat-nav" id="cat-nav">
+        <div class="menu-container cat-nav-inner">
+            <div class="sf-search">
+                <Icon Name="search" />
+                <input type="text" enterkeyhint="search" placeholder="Buscar no cardápio" aria-label="Buscar no cardápio"
+                       @bind="search" @bind:event="oninput" />
+                @if (!string.IsNullOrEmpty(search))
+                {
+                    <button class="clear" @onclick="ClearSearch" aria-label="Limpar busca"><Icon Name="x" Size="16" /></button>
+                }
+            </div>
+            @if (!Searching && store.Categories.Count > 1)
             {
-                <a href="@($"{Slug}#cat-{c.Id:N}")" class="cat-chip">@c.Name</a>
+                <div class="cat-chips">
+                    @foreach (var c in store.Categories)
+                    {
+                        <a href="@($"{CurrentPath}#cat-{c.Id:N}")" class="cat-chip" data-target="cat-@c.Id.ToString("N")">@c.Name</a>
+                    }
+                </div>
             }
         </div>
     </nav>
@@ -47,40 +97,43 @@
     <main class="menu-container pb-cart">
         @if (store.Categories.Count == 0)
         {
-            <p class="text-muted py-5 text-center">Cardápio em preparação. Volte em breve!</p>
+            <p class="sf-empty">Cardápio em preparação. Volte em breve!</p>
         }
-        @foreach (var c in store.Categories)
+        else if (Searching)
         {
-            <section id="cat-@c.Id.ToString("N")" class="cat-section">
-                <h2 class="cat-title">@c.Name</h2>
-                <div class="product-list">
-                    @foreach (var p in c.Products)
-                    {
-                        <button class="product-card @(p.IsAvailable ? "" : "unavailable")" disabled="@(!p.IsAvailable)" @onclick="() => OpenProduct(p)">
-                            <div class="product-info">
-                                <div class="product-name">@p.Name</div>
-                                @if (!string.IsNullOrEmpty(p.Description)) { <div class="product-desc">@p.Description</div> }
-                                <div class="product-price">
-                                    @if (p.IsAvailable) { @Formatting.Money(p.Price) }
-                                    else { <span class="badge text-bg-secondary">Esgotado</span> }
-                                </div>
-                            </div>
-                            @if (!string.IsNullOrEmpty(p.ImagePath))
-                            {
-                                <img src="@p.ImagePath" class="product-img" alt="@p.Name" loading="lazy" />
-                            }
-                        </button>
-                    }
+            var found = store.Categories.SelectMany(c => c.Products.Where(p => Matches(p, c))).ToList();
+            <section class="cat-section">
+                <h2 class="cat-title">Resultados <small>@found.Count @(found.Count == 1 ? "item" : "itens")</small></h2>
+                @if (found.Count == 0)
+                {
+                    <p class="sf-empty">Nada encontrado para “@search”.</p>
+                }
+                <div class="product-list @(dineIn ? "tiles" : "")">
+                    @foreach (var p in found) { @ProductCard(p) }
                 </div>
             </section>
         }
+        else
+        {
+            @foreach (var c in store.Categories)
+            {
+                <section id="cat-@c.Id.ToString("N")" class="cat-section">
+                    <h2 class="cat-title">@c.Name</h2>
+                    <div class="product-list @(dineIn ? "tiles" : "")">
+                        @foreach (var p in c.Products) { @ProductCard(p) }
+                    </div>
+                </section>
+            }
+        }
+        <footer class="sf-footer">Cardápio digital por <a href="/">SeuMenu</a></footer>
     </main>
 
-    @if (cart.Count > 0 && view == View.Menu)
+    @if (cart.Count > 0 && view == View.Menu && editing is null)
     {
         <div class="cart-bar">
-            <button class="btn-brand w-100 d-flex justify-content-between" @onclick="() => view = View.Cart">
-                <span>Ver carrinho (@cart.Sum(i => i.Quantity))</span>
+            <button class="btn-brand w-100" @onclick="() => view = View.Cart">
+                <span class="cart-count">@cart.Sum(i => i.Quantity)</span>
+                <span class="cart-label">Ver sacola</span>
                 <span>@Formatting.Money(Subtotal)</span>
             </button>
         </div>
@@ -91,66 +144,75 @@
     {
         var p = editing.Product;
         <div class="sheet-backdrop" @onclick="() => editing = null"></div>
-        <div class="sheet" role="dialog" aria-modal="true">
-            <button class="sheet-close" @onclick="() => editing = null" aria-label="Fechar">&times;</button>
-            @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" class="sheet-img" alt="" /> }
-            <div class="sheet-body">
-                <h3 class="h5 fw-bold mb-1">@p.Name</h3>
-                @if (!string.IsNullOrEmpty(p.Description)) { <p class="text-muted small">@p.Description</p> }
-                <div class="fw-bold mb-3">@Formatting.Money(p.Price)</div>
+        <div class="sheet" role="dialog" aria-modal="true" aria-label="@p.Name">
+            <button class="sheet-close" @onclick="() => editing = null" aria-label="Fechar"><Icon Name="x" /></button>
+            <div class="sheet-body p-0">
+                @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" class="sheet-img" alt="" /> }
+                <div class="p-4 pb-2">
+                    <h3 class="sheet-title">@p.Name</h3>
+                    @if (!string.IsNullOrEmpty(p.Description)) { <p class="sheet-desc">@p.Description</p> }
+                    <div class="sheet-price">@Formatting.Money(p.Price)</div>
 
-                @if (p.Addons.Count > 0)
-                {
-                    <div class="option-group">
-                        <div class="option-title">Adicionais</div>
-                        @foreach (var a in p.Addons)
-                        {
-                            var qty = editing.Addons.GetValueOrDefault(a.Id);
-                            <div class="option-row">
-                                <div>
-                                    <div>@a.Name</div>
-                                    <div class="small text-muted">+ @Formatting.Money(a.Price)</div>
+                    @if (CanOrder)
+                    {
+                    if (p.Addons.Count > 0)
+                    {
+                        <div class="option-group">
+                            <div class="option-title">Adicionais <small>opcional</small></div>
+                            @foreach (var a in p.Addons)
+                            {
+                                var qty = editing.Addons.GetValueOrDefault(a.Id);
+                                <div class="option-row">
+                                    <div>
+                                        <div class="fw-semibold">@a.Name</div>
+                                        <div class="option-sub">+ @Formatting.Money(a.Price)</div>
+                                    </div>
+                                    <div class="stepper">
+                                        <button disabled="@(qty == 0)" @onclick="() => editing.Addons[a.Id] = qty - 1" aria-label="Menos"><Icon Name="minus" Size="16" /></button>
+                                        <span>@qty</span>
+                                        <button disabled="@(qty >= a.MaxQuantity)" @onclick="() => editing.Addons[a.Id] = qty + 1" aria-label="Mais"><Icon Name="plus" Size="16" /></button>
+                                    </div>
                                 </div>
-                                <div class="stepper">
-                                    <button disabled="@(qty == 0)" @onclick="() => editing.Addons[a.Id] = qty - 1" aria-label="Menos">−</button>
-                                    <span>@qty</span>
-                                    <button disabled="@(qty >= a.MaxQuantity)" @onclick="() => editing.Addons[a.Id] = qty + 1" aria-label="Mais">+</button>
-                                </div>
-                            </div>
-                        }
-                    </div>
-                }
+                            }
+                        </div>
+                    }
 
-                @if (p.Ingredients.Count > 0)
-                {
+                    if (p.Ingredients.Count > 0)
+                    {
+                        <div class="option-group">
+                            <div class="option-title">Ingredientes <small>desmarque para tirar</small></div>
+                            @foreach (var i in p.Ingredients)
+                            {
+                                var keep = !editing.RemovedIngredientIds.Contains(i.Id);
+                                <label class="option-row">
+                                    <span class="@(keep ? "" : "text-decoration-line-through text-muted")">@i.Name</span>
+                                    <input type="checkbox" class="form-check-input" checked="@keep" @onchange="() => ToggleIngredient(i.Id)" />
+                                </label>
+                            }
+                        </div>
+                    }
+
                     <div class="option-group">
-                        <div class="option-title">Ingredientes <span class="small fw-normal text-muted">(desmarque para remover)</span></div>
-                        @foreach (var i in p.Ingredients)
-                        {
-                            var keep = !editing.RemovedIngredientIds.Contains(i.Id);
-                            <label class="option-row">
-                                <span class="@(keep ? "" : "text-decoration-line-through text-muted")">@i.Name</span>
-                                <input type="checkbox" class="form-check-input" checked="@keep" @onchange="() => ToggleIngredient(i.Id)" />
-                            </label>
-                        }
+                        <div class="option-title">Alguma observação? <small>opcional</small></div>
+                        <textarea class="form-control mt-2" rows="2" maxlength="300" placeholder="Ex.: carne bem passada" @bind="editing.Notes"></textarea>
                     </div>
-                }
-
-                <div class="option-group">
-                    <div class="option-title">Alguma observação?</div>
-                    <textarea class="form-control" rows="2" maxlength="300" placeholder="Ex.: carne bem passada" @bind="editing.Notes"></textarea>
+                    }
                 </div>
             </div>
+            @if (CanOrder)
+            {
             <div class="sheet-footer">
                 <div class="stepper stepper-lg">
-                    <button disabled="@(editing.Quantity <= 1)" @onclick="() => editing.Quantity--" aria-label="Menos">−</button>
+                    <button disabled="@(editing.Quantity <= 1)" @onclick="() => editing.Quantity--" aria-label="Menos"><Icon Name="minus" /></button>
                     <span>@editing.Quantity</span>
-                    <button disabled="@(editing.Quantity >= MaxQty(p, editing.Key))" @onclick="() => editing.Quantity++" aria-label="Mais">+</button>
+                    <button disabled="@(editing.Quantity >= MaxQty(p, editing.Key))" @onclick="() => editing.Quantity++" aria-label="Mais"><Icon Name="plus" /></button>
                 </div>
                 <button class="btn-brand flex-grow-1" @onclick="ConfirmItem">
-                    @(editingExisting ? "Atualizar" : "Adicionar") · @Formatting.Money(editing.LineTotal)
+                    <span>@(editingExisting ? "Atualizar" : "Adicionar")</span>
+                    <span>@Formatting.Money(editing.LineTotal)</span>
                 </button>
             </div>
+            }
         </div>
     }
 
@@ -159,104 +221,142 @@
     {
         <div class="sheet-backdrop" @onclick="() => view = View.Menu"></div>
         <div class="sheet sheet-tall" role="dialog" aria-modal="true">
-            <button class="sheet-close" @onclick="() => view = View.Menu" aria-label="Fechar">&times;</button>
+            <button class="sheet-close" @onclick="() => view = View.Menu" aria-label="Fechar"><Icon Name="x" /></button>
             <div class="sheet-body">
                 @if (view == View.Cart)
                 {
-                    <h3 class="h5 fw-bold mb-3">Seu pedido</h3>
+                    <h3 class="sheet-heading">Sua sacola</h3>
                     @if (cart.Count == 0)
                     {
-                        <p class="text-muted">Seu carrinho está vazio.</p>
+                        <div class="sf-empty">
+                            <div class="done-icon"><Icon Name="bag" Size="30" /></div>
+                            Sua sacola está vazia.
+                        </div>
                     }
                     @foreach (var item in cart)
                     {
                         <div class="cart-line">
+                            @if (!string.IsNullOrEmpty(item.Product.ImagePath)) { <img src="@item.Product.ImagePath" class="cart-line-img" alt="" /> }
                             <div class="flex-grow-1" role="button" @onclick="() => EditItem(item)">
-                                <div class="fw-semibold">@item.Quantity x @item.Product.Name</div>
-                                @foreach (var d in item.Describe()) { <div class="small text-muted">@d</div> }
-                                <div class="small link-brand">editar</div>
+                                <div class="cart-line-name">@item.Quantity× @item.Product.Name</div>
+                                @foreach (var d in item.Describe()) { <div class="cart-line-sub">@d</div> }
+                                <div class="cart-line-edit">Editar</div>
                             </div>
                             <div class="text-end">
-                                <div class="fw-semibold">@Formatting.Money(item.LineTotal)</div>
-                                <div class="stepper stepper-sm mt-1">
-                                    <button @onclick="() => ChangeQty(item, -1)" aria-label="Menos">−</button>
+                                <div class="fw-bold">@Formatting.Money(item.LineTotal)</div>
+                                <div class="stepper stepper-sm mt-2">
+                                    <button @onclick="() => ChangeQty(item, -1)" aria-label="@(item.Quantity == 1 ? "Remover" : "Menos")"><Icon Name="@(item.Quantity == 1 ? "trash" : "minus")" Size="14" /></button>
                                     <span>@item.Quantity</span>
-                                    <button disabled="@(item.Quantity >= MaxQty(item.Product, item.Key))" @onclick="() => ChangeQty(item, 1)" aria-label="Mais">+</button>
+                                    <button disabled="@(item.Quantity >= MaxQty(item.Product, item.Key))" @onclick="() => ChangeQty(item, 1)" aria-label="Mais"><Icon Name="plus" Size="14" /></button>
                                 </div>
                             </div>
                         </div>
                     }
                     @if (cart.Count > 0)
                     {
-                        <div class="d-flex justify-content-between mt-3 fw-bold"><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
-                        @if (Subtotal < store.MinimumOrder)
+                        <button class="btn btn-link link-brand px-0 mt-2 fw-semibold text-decoration-none" @onclick="() => view = View.Menu"><Icon Name="plus" Size="16" /> Adicionar mais itens</button>
+                        <div class="summary mt-3">
+                            <div class="total border-0 mt-0 pt-0"><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
+                        </div>
+                        @if (!MeetsMinimum)
                         {
-                            <div class="alert alert-warning py-2 mt-3 small">Pedido mínimo de @Formatting.Money(store.MinimumOrder).</div>
+                            <div class="alert alert-warning py-2 small mb-2">Pedido mínimo de @Formatting.Money(store.MinimumOrder). Faltam @Formatting.Money(store.MinimumOrder - Subtotal).</div>
                         }
                         @if (!store.IsOpen)
                         {
-                            <div class="alert alert-secondary py-2 mt-3 small">A loja está fechada no momento.</div>
+                            <div class="alert alert-secondary py-2 small">A loja está fechada no momento.</div>
                         }
                     }
                 }
                 else if (view == View.Checkout)
                 {
-                    <button class="btn btn-link p-0 mb-2 link-brand" @onclick="() => view = View.Cart">&larr; Voltar ao carrinho</button>
-                    <h3 class="h5 fw-bold mb-3">Finalizar pedido</h3>
+                    <button class="btn btn-link p-0 mb-2 link-brand fw-semibold text-decoration-none" @onclick="() => view = View.Cart"><Icon Name="chevron-left" Size="16" /> Sacola</button>
+                    <h3 class="sheet-heading">Finalizar pedido</h3>
 
-                    <div class="mb-2">
-                        <label class="form-label small mb-1">Seu nome</label>
-                        <input class="form-control" @bind="customer.Name" autocomplete="name" />
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label small mb-1">Telefone / WhatsApp</label>
-                        <input class="form-control" @bind="customer.Phone" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" />
-                    </div>
-
-                    @if (store.AcceptsDelivery && store.AcceptsPickup)
-                    {
-                        <div class="segmented mb-3">
-                            <button class="@(fulfillment == FulfillmentType.Delivery ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Delivery">Entrega</button>
-                            <button class="@(fulfillment == FulfillmentType.Pickup ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Pickup">Retirar no local</button>
+                    <div class="checkout-section">
+                        <h4>Seus dados</h4>
+                        <div class="mb-2">
+                            <label class="field-label">Nome</label>
+                            <input class="form-control" @bind="customer.Name" autocomplete="name" />
                         </div>
-                    }
-
-                    @if (fulfillment == FulfillmentType.Delivery)
-                    {
-                        <div class="row g-2 mb-3">
-                            <div class="col-8"><input class="form-control" placeholder="Rua" @bind="customer.Address.Street" autocomplete="address-line1" /></div>
-                            <div class="col-4"><input class="form-control" placeholder="Nº" @bind="customer.Address.Number" /></div>
-                            <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="customer.Address.Neighborhood" /></div>
-                            <div class="col-6"><input class="form-control" placeholder="Complemento" @bind="customer.Address.Complement" /></div>
-                            <div class="col-12"><input class="form-control" placeholder="Ponto de referência" @bind="customer.Address.Reference" /></div>
-                        </div>
-                    }
-                    else if (!string.IsNullOrEmpty(store.Address))
-                    {
-                        <div class="alert alert-light border small">Retirada em: @store.Address</div>
-                    }
-
-                    <div class="option-title">Pagamento <span class="small fw-normal text-muted">(na entrega/retirada)</span></div>
-                    <div class="pay-options mb-3">
-                        @foreach (var m in Formatting.Split(store.PaymentMethods))
+                        @if (dineIn)
                         {
-                            <button class="@(payment == m ? "active" : "")" @onclick="() => payment = m">@Formatting.PaymentLabel(m)</button>
+                            <div class="mb-2">
+                                <label class="field-label">Mesa</label>
+                                @if (tableFromLink)
+                                {
+                                    <div class="info-box"><Icon Name="hash" Size="16" /> Mesa <strong>@tableNumber</strong></div>
+                                }
+                                else
+                                {
+                                    <input class="form-control" @bind="tableNumber" inputmode="numeric" maxlength="10" placeholder="Número da mesa" />
+                                }
+                            </div>
+                        }
+                        <div>
+                            <label class="field-label">Telefone / WhatsApp @(dineIn ? "(opcional)" : "")</label>
+                            <input class="form-control" @bind="customer.Phone" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" />
+                        </div>
+                    </div>
+
+                    @if (dineIn)
+                    {
+                        <div class="checkout-section">
+                            <div class="info-box"><Icon Name="wallet" Size="16" /> O pagamento é feito no final, direto no caixa.</div>
+                        </div>
+                    }
+                    else
+                    {
+                    <div class="checkout-section">
+                        <h4>Como você quer receber?</h4>
+                        @if (store.AcceptsDelivery && store.AcceptsPickup)
+                        {
+                            <div class="segmented mb-3">
+                                <button class="@(fulfillment == FulfillmentType.Delivery ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Delivery"><Icon Name="bike" Size="16" /> Entrega</button>
+                                <button class="@(fulfillment == FulfillmentType.Pickup ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Pickup"><Icon Name="store" Size="16" /> Retirar</button>
+                            </div>
+                        }
+
+                        @if (fulfillment == FulfillmentType.Delivery)
+                        {
+                            <div class="row g-2">
+                                <div class="col-8"><input class="form-control" placeholder="Rua" @bind="customer.Address.Street" autocomplete="address-line1" /></div>
+                                <div class="col-4"><input class="form-control" placeholder="Nº" @bind="customer.Address.Number" /></div>
+                                <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="customer.Address.Neighborhood" /></div>
+                                <div class="col-6"><input class="form-control" placeholder="Complemento" @bind="customer.Address.Complement" /></div>
+                                <div class="col-12"><input class="form-control" placeholder="Ponto de referência" @bind="customer.Address.Reference" /></div>
+                            </div>
+                        }
+                        else if (!string.IsNullOrEmpty(store.Address))
+                        {
+                            <div class="info-box"><Icon Name="map-pin" Size="16" /> Retirada em: @store.Address</div>
                         }
                     </div>
-                    @if (payment == PaymentMethods.Cash)
-                    {
-                        <div class="mb-3">
-                            <label class="form-label small mb-1">Troco para quanto? (deixe vazio se não precisar)</label>
-                            <input type="number" step="0.01" min="0" class="form-control" @bind="changeFor" />
+
+                    <div class="checkout-section">
+                        <h4>Pagamento <small class="fw-normal text-muted small">na entrega/retirada</small></h4>
+                        <div class="pay-options mb-2">
+                            @foreach (var m in Formatting.Split(store.PaymentMethods))
+                            {
+                                <button class="@(payment == m ? "active" : "")" @onclick="() => payment = m">@Formatting.PaymentLabel(m)</button>
+                            }
                         </div>
-                    }
-                    @if (payment == PaymentMethods.Pix && !string.IsNullOrEmpty(store.PixKey))
-                    {
-                        <div class="alert alert-light border small">Chave Pix: <strong>@store.PixKey</strong></div>
+                        @if (payment == PaymentMethods.Cash)
+                        {
+                            <div class="mt-2">
+                                <label class="field-label">Troco para quanto? <span class="fw-normal text-muted">(deixe vazio se não precisar)</span></label>
+                                <input type="number" step="0.01" min="0" class="form-control" @bind="changeFor" />
+                            </div>
+                        }
+                        @if (payment == PaymentMethods.Pix && !string.IsNullOrEmpty(store.PixKey))
+                        {
+                            <div class="info-box mt-2">Chave Pix: <strong>@store.PixKey</strong></div>
+                        }
+                    </div>
                     }
 
-                    <div class="mb-3">
-                        <label class="form-label small mb-1">Observações do pedido</label>
+                    <div class="checkout-section">
+                        <label class="field-label">Observações do pedido</label>
                         <input class="form-control" @bind="orderNotes" maxlength="500" />
                     </div>
 
@@ -264,20 +364,20 @@
                         <div><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
-                            <div><span>Entrega</span><span>@Formatting.Money(store.DeliveryFee)</span></div>
+                            <div><span>Entrega</span><span>@(store.DeliveryFee > 0 ? Formatting.Money(store.DeliveryFee) : "Grátis")</span></div>
                         }
-                        <div class="fw-bold fs-5"><span>Total</span><span>@Formatting.Money(Total)</span></div>
+                        <div class="total"><span>Total</span><span>@Formatting.Money(Total)</span></div>
                     </div>
 
                     <ErrorList Errors="errors" />
                 }
                 else if (view == View.Done && placed is not null)
                 {
-                    <div class="text-center py-4">
-                        <div class="done-icon">✓</div>
-                        <h3 class="h5 fw-bold">Pedido #@placed.Order.Number gerado!</h3>
-                        <p class="text-muted">Agora é só enviar a mensagem no WhatsApp da loja para confirmar.</p>
-                        <a class="btn-brand d-inline-block text-decoration-none" href="@placed.WhatsAppUrl">Abrir WhatsApp</a>
+                    <div class="text-center py-5">
+                        <div class="done-icon"><Icon Name="check" Size="34" /></div>
+                        <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number gerado!</h3>
+                        <p class="text-muted">@(dineIn ? "Envie a mensagem no WhatsApp para a cozinha receber. Depois é só aguardar na mesa." : "Agora é só enviar a mensagem no WhatsApp da loja para confirmar.")</p>
+                        <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@placed.WhatsAppUrl"><Icon Name="whatsapp" /> Abrir WhatsApp</a>
                     </div>
                 }
             </div>
@@ -286,15 +386,16 @@
             {
                 <div class="sheet-footer">
                     <button class="btn-brand w-100" disabled="@(!CanCheckout)" @onclick="() => { errors = null; view = View.Checkout; }">
-                        Continuar · @Formatting.Money(Subtotal)
+                        <span>Continuar</span>
+                        <span>@Formatting.Money(Subtotal)</span>
                     </button>
                 </div>
             }
             else if (view == View.Checkout)
             {
                 <div class="sheet-footer">
-                    <button class="btn-brand w-100" disabled="@sending" @onclick="PlaceOrder">
-                        @(sending ? "Enviando..." : "Enviar pedido pelo WhatsApp")
+                    <button class="btn-brand w-100 justify-content-center" disabled="@sending" @onclick="PlaceOrder">
+                        <Icon Name="whatsapp" /> @(sending ? "Enviando..." : "Enviar pedido pelo WhatsApp")
                     </button>
                 </div>
             }
@@ -302,10 +403,24 @@
     }
 </div>
 
+
 @code {
     [Parameter] public string Slug { get; set; } = "";
+    /// <summary>Número da mesa vindo do QR code (/{slug}/mesa/{mesa}).</summary>
+    [Parameter] public string? Mesa { get; set; }
 
     private enum View { Menu, Cart, Checkout, Done }
+
+    /// <summary>Cardápio de consumo no local (/{slug}/mesa...). Fora disso é delivery/retirada.</summary>
+    private bool dineIn;
+    private string? tableNumber;
+    /// <summary>Mesa veio pelo QR code: não precisa perguntar.</summary>
+    private bool tableFromLink;
+
+    /// <summary>A loja aceita pedidos neste modo? Se não, o cardápio fica só para consulta.</summary>
+    private string CurrentPath => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0];
+
+    private bool CanOrder => dineIn ? store!.AcceptsDineIn : store!.AcceptsDelivery || store!.AcceptsPickup;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -313,6 +428,9 @@
     private Dictionary<Guid, Product> products = [];
     private List<CartItem> cart = [];
     private View view = View.Menu;
+
+    private string? search;
+    private bool Searching => !string.IsNullOrWhiteSpace(search);
 
     private CartItem? editing;
     private bool editingExisting;
@@ -326,12 +444,14 @@
     private IReadOnlyList<string>? errors;
     private PlacedOrder? placed;
 
-    private string CartKey => $"seumenu:cart:{store!.Slug}";
+    // Sacolas separadas: o que o cliente montou no delivery não aparece na mesa e vice-versa.
+    private string CartKey => dineIn ? $"seumenu:cart:{store!.Slug}:mesa" : $"seumenu:cart:{store!.Slug}";
     private const string CustomerKey = "seumenu:customer";
 
     private decimal Subtotal => cart.Sum(i => i.LineTotal);
     private decimal Total => Subtotal + (fulfillment == FulfillmentType.Delivery ? store!.DeliveryFee : 0m);
-    private bool CanCheckout => store!.IsOpen && cart.Count > 0 && Subtotal >= store.MinimumOrder;
+    private bool MeetsMinimum => dineIn || Subtotal >= store!.MinimumOrder;
+    private bool CanCheckout => store!.IsOpen && CanOrder && cart.Count > 0 && MeetsMinimum;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -342,8 +462,22 @@
             return;
         }
         products = store.Categories.SelectMany(c => c.Products).ToDictionary(p => p.Id);
-        fulfillment = store.AcceptsDelivery ? FulfillmentType.Delivery : FulfillmentType.Pickup;
-        payment = Formatting.Split(store.PaymentMethods).FirstOrDefault();
+
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        dineIn = path.Length >= 2 && path[1].Equals("mesa", StringComparison.OrdinalIgnoreCase);
+        tableNumber = string.IsNullOrWhiteSpace(Mesa) ? null : Mesa.Trim()[..Math.Min(10, Mesa.Trim().Length)];
+        tableFromLink = tableNumber is not null;
+
+        if (dineIn)
+        {
+            fulfillment = FulfillmentType.DineIn;
+            payment = PaymentMethods.None; // paga no final
+        }
+        else
+        {
+            fulfillment = store.AcceptsDelivery ? FulfillmentType.Delivery : FulfillmentType.Pickup;
+            payment = Formatting.Split(store.PaymentMethods).FirstOrDefault();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -429,6 +563,7 @@
             CustomerPhone = customer.Phone,
             Fulfillment = fulfillment,
             Address = customer.Address,
+            TableNumber = dineIn ? tableNumber : null,
             PaymentMethod = payment,
             ChangeFor = payment == PaymentMethods.Cash ? changeFor : null,
             Notes = orderNotes,
@@ -450,4 +585,43 @@
         await JS.TryInvokeVoidAsync("localStorage.setItem", CustomerKey, JsonSerializer.Serialize(customer, Json));
         await JS.TryInvokeVoidAsync("open", placed!.WhatsAppUrl, "_self");
     }
+
+    private bool Matches(Product p, Category c)
+    {
+        var term = Normalize(search!.Trim());
+        return Normalize(p.Name).Contains(term) || Normalize(c.Name).Contains(term)
+            || (p.Description is { } d && Normalize(d).Contains(term));
+    }
+
+    /// <summary>Busca sem diferenciar maiúsculas nem acentos ("hamburguer" acha "Hambúrguer").</summary>
+    private static string Normalize(string text)
+    {
+        var decomposed = text.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        return new string(decomposed.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
+            != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+    }
+
+    private void ClearSearch() => search = null;
+
+    private RenderFragment ProductCard(Product p) => @<button class="product-card @(p.IsAvailable ? "" : "unavailable")" disabled="@(!p.IsAvailable)" @onclick="() => OpenProduct(p)">
+        <div class="product-info">
+            <div class="product-name">@p.Name</div>
+            @if (!string.IsNullOrEmpty(p.Description)) { <div class="product-desc">@p.Description</div> }
+            <div class="product-price">
+                @if (p.IsAvailable) { @Formatting.Money(p.Price) }
+                else { <span class="sold-out">Esgotado</span> }
+            </div>
+        </div>
+        @if (!string.IsNullOrEmpty(p.ImagePath))
+        {
+            <div class="product-media">
+                <img src="@p.ImagePath" class="product-img" alt="@p.Name" loading="lazy" />
+                @if (p.IsAvailable && CanOrder) { <span class="product-add"><Icon Name="plus" /></span> }
+            </div>
+        }
+        else if (p.IsAvailable && CanOrder)
+        {
+            <div class="product-media no-media"><span class="product-add"><Icon Name="plus" /></span></div>
+        }
+    </button>;
 }

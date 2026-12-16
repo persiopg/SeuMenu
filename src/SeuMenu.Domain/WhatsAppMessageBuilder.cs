@@ -16,6 +16,7 @@ public static class Formatting
         PaymentMethods.CreditCard => "Cartão de crédito",
         PaymentMethods.DebitCard => "Cartão de débito",
         PaymentMethods.MealVoucher => "Vale-refeição",
+        PaymentMethods.None => "No final, no caixa",
         _ => method.ToString(),
     };
 
@@ -32,7 +33,9 @@ public static class WhatsAppMessageBuilder
     public static string BuildText(Store store, Order order)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"*Novo pedido #{order.Number}* - {store.Name}");
+        sb.AppendLine(order.Fulfillment == FulfillmentType.DineIn
+            ? $"*Pedido #{order.Number} - MESA {order.TableNumber}* - {store.Name}"
+            : $"*Novo pedido #{order.Number}* - {store.Name}");
         sb.AppendLine("------------------------------");
 
         foreach (var item in order.Items)
@@ -60,11 +63,16 @@ public static class WhatsAppMessageBuilder
                 : " (sem troco)";
         sb.AppendLine($"*Pagamento:* {payment}");
 
-        sb.AppendLine(order.Fulfillment == FulfillmentType.Delivery && order.Address is not null
-            ? $"*Entregar em:* {order.Address}"
-            : "*Retirada no local*");
+        sb.AppendLine(order.Fulfillment switch
+        {
+            FulfillmentType.Delivery when order.Address is not null => $"*Entregar em:* {order.Address}",
+            FulfillmentType.DineIn => $"*Consumo no local - Mesa {order.TableNumber}*",
+            _ => "*Retirada no local*",
+        });
 
-        sb.AppendLine($"*Cliente:* {order.CustomerName} - {order.CustomerPhone}");
+        sb.AppendLine(string.IsNullOrWhiteSpace(order.CustomerPhone)
+            ? $"*Cliente:* {order.CustomerName}"
+            : $"*Cliente:* {order.CustomerName} - {order.CustomerPhone}");
         if (!string.IsNullOrWhiteSpace(order.Notes))
             sb.AppendLine($"*Observações:* {order.Notes.Trim()}");
 

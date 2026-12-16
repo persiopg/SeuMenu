@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216102837_Initial";
+    public override string LastMigrationId => "20261216113453_PedidosNaMesa";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -237,6 +237,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasPrecision(10, 2)
                     .HasColumnType("numeric(10,2)");
 
+                b.Property<string>("TableNumber")
+                    .HasMaxLength(10)
+                    .HasColumnType("character varying(10)");
+
                 b.Property<decimal>("Total")
                     .HasPrecision(10, 2)
                     .HasColumnType("numeric(10,2)");
@@ -427,6 +431,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("AcceptsDelivery")
                     .HasColumnType("boolean");
 
+                b.Property<bool>("AcceptsDineIn")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("AcceptsPickup")
                     .HasColumnType("boolean");
 
@@ -492,6 +499,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(40)
                     .HasColumnType("character varying(40)");
+
+                b.Property<int>("TableCount")
+                    .HasColumnType("integer");
 
                 b.Property<Guid>("Version")
                     .IsConcurrencyToken()

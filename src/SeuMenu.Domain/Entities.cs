@@ -21,6 +21,8 @@ public enum FulfillmentType
 {
     Delivery = 0,
     Pickup = 1,
+    /// <summary>Consumo no local (pedido feito pela mesa).</summary>
+    DineIn = 2,
 }
 
 public enum OrderStatus
@@ -52,6 +54,10 @@ public class Store : Entity
     public bool IsOpen { get; set; } = true;
     public bool AcceptsDelivery { get; set; } = true;
     public bool AcceptsPickup { get; set; } = true;
+    /// <summary>Aceita pedidos feitos pela mesa (QR code), em /{slug}/mesa/{n}.</summary>
+    public bool AcceptsDineIn { get; set; }
+    /// <summary>Quantidade de mesas, para gerar os QR codes.</summary>
+    public int TableCount { get; set; }
     public decimal DeliveryFee { get; set; }
     public decimal MinimumOrder { get; set; }
     public PaymentMethods PaymentMethods { get; set; } =
@@ -112,4 +118,9 @@ public class ProductIngredient : Entity
 {
     public Guid ProductId { get; set; }
     public string Name { get; set; } = "";
+}
+
+public static class StoreLimits
+{
+    public const int MaxTables = 300;
 }

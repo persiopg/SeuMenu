@@ -1,11 +1,67 @@
-﻿@page "/"
+@page "/"
+@inject StoreService Stores
 
 <PageTitle>SeuMenu - Cardápio digital com pedidos no WhatsApp</PageTitle>
 
-<div class="landing">
-    <div class="container py-5 text-center">
-        <h1 class="display-5 fw-bold">SeuMenu</h1>
-        <p class="lead mb-4">Cardápio digital da sua loja, com pedidos chegando prontos no WhatsApp.</p>
-        <a class="btn btn-dark btn-lg" href="/login">Acessar painel</a>
-    </div>
+<div class="container">
+    <nav class="landing-nav">
+        <a class="bo-brand px-0" href="/"><span class="bo-brand-mark"><Icon Name="menu-book" Size="18" /></span> SeuMenu</a>
+        <a class="btn btn-light" href="/login">Entrar</a>
+    </nav>
+
+    <section class="landing-hero">
+        <div class="row align-items-center g-5">
+            <div class="col-lg-6">
+                <span class="eyebrow"><Icon Name="sparkles" Size="14" /> Delivery, retirada e mesa</span>
+                <h1>Seu cardápio digital, com o pedido <em>pronto no WhatsApp</em>.</h1>
+                <p class="lead mt-3 mb-4">O cliente escolhe, personaliza e envia. Você recebe tudo organizado, sem anotar nada e sem pagar comissão por pedido.</p>
+                <div class="d-flex gap-2 flex-wrap">
+                    @if (hasDemo)
+                    {
+                        <a class="btn btn-primary btn-lg fs-6 px-4" href="/zabala">Ver cardápio de exemplo</a>
+                    }
+                    <a class="btn btn-light btn-lg fs-6 px-4" href="/login">Acessar painel</a>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="phone" aria-hidden="true">
+                    <div class="phone-screen">
+                        <div class="phone-cover"></div>
+                        <div class="phone-card">
+                            <img src="/demo/zabala/logo.svg" alt="" />
+                            <div>
+                                <div class="fw-bold" style="font-size:.9rem">Zabala Burger</div>
+                                <div class="small" style="color:#166534;font-weight:600;font-size:.72rem">● Aberto agora</div>
+                            </div>
+                        </div>
+                        <div class="phone-item"><img src="/demo/zabala/x-burger.jpg" alt="" /><div><div class="n">X-Burger</div><div class="small text-muted" style="font-size:.7rem">Blend 150g, queijo, salada</div><div class="p">R$ 25,90</div></div></div>
+                        <div class="phone-item"><img src="/demo/zabala/x-bacon.jpg" alt="" /><div><div class="n">X-Bacon</div><div class="small text-muted" style="font-size:.7rem">Bacon crocante e cheddar</div><div class="p">R$ 29,90</div></div></div>
+                        <div class="phone-item"><img src="/demo/zabala/duplo-zabala.jpg" alt="" /><div><div class="n">Duplo Zabala</div><div class="small text-muted" style="font-size:.7rem">Dois blends de 150g</div><div class="p">R$ 36,90</div></div></div>
+                        <div class="phone-item"><img src="/demo/zabala/suco.jpg" alt="" /><div><div class="n">Suco natural</div><div class="small text-muted" style="font-size:.7rem">500ml</div><div class="p">R$ 9,00</div></div></div>
+                        <div class="phone-bar"><span>2 · Ver sacola</span><span>R$ 55,80</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section>
+        <h2 class="fw-bold mb-4" style="font-size:1.6rem">Como funciona</h2>
+        <div class="steps">
+            <div class="step"><div class="step-n">1</div><h3>Monte o cardápio</h3><p>Produtos com foto, adicionais, ingredientes removíveis e controle de estoque.</p></div>
+            <div class="step"><div class="step-n">2</div><h3>Compartilhe o link</h3><p>Use no Instagram e no WhatsApp para delivery, e o QR code nas mesas do salão.</p></div>
+            <div class="step"><div class="step-n">3</div><h3>Receba no WhatsApp</h3><p>O pedido chega pronto, com itens, total, pagamento, endereço ou mesa.</p></div>
+        </div>
+    </section>
+
+    <footer class="landing-footer d-flex justify-content-between flex-wrap gap-2">
+        <span>© SeuMenu</span>
+        <a href="/login" class="text-decoration-none">Área do lojista</a>
+    </footer>
 </div>
+
+@code {
+    private bool hasDemo;
+
+    protected override async Task OnInitializedAsync() => hasDemo = await Stores.GetMenuAsync("zabala") is not null;
+}

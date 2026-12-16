@@ -85,6 +85,8 @@ public static class DbSeeder
             Address = "Rua Exemplo, 100 - Centro",
             OpeningHours = "Ter a Dom, 18h às 23h",
             DeliveryFee = 7m,
+            AcceptsDineIn = true,
+            TableCount = 10,
             MinimumOrder = 20m,
             PixKey = "pix@zabala.com.br",
             PrimaryColor = "#D62828",

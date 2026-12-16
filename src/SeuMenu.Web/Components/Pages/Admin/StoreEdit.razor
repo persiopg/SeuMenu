@@ -11,8 +11,7 @@
 
 <PageTitle>@(isNew ? "Nova loja" : store?.Name) - SeuMenu Admin</PageTitle>
 
-<a href="/admin" class="small text-decoration-none">&larr; Lojas</a>
-<h1 class="h3 mt-2 mb-4">@(isNew ? "Nova loja" : store?.Name)</h1>
+<PageHeader Title="@(isNew ? "Nova loja" : store?.Name)" BackHref="/admin" BackText="Lojas" />
 
 @if (store is null)
 {
@@ -24,7 +23,7 @@ else
         <div class="col-lg-7">
             <div class="card">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Dados e identidade visual</h2>
+                    <h2 class="card-title-sm mb-3">Dados e identidade visual</h2>
                     <ErrorList Errors="errors" />
                     @if (saved) { <div class="alert alert-success py-2">Loja salva.</div> }
 
@@ -62,7 +61,7 @@ else
                                 @if (!string.IsNullOrEmpty(store.LogoPath))
                                 {
                                     <img src="@store.LogoPath" class="logo-preview" alt="Logo" />
-                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => store.LogoPath = null">Remover</button>
+                                    <button class="btn btn-sm btn-ghost-danger" @onclick="() => store.LogoPath = null">Remover</button>
                                 }
                                 <InputFile OnChange="UploadLogo" accept=".jpg,.jpeg,.png,.webp" class="form-control" />
                             </div>
@@ -76,17 +75,23 @@ else
                         </div>
                     </div>
 
-                    <div class="brand-preview mt-4" style="--brand:@store.PrimaryColor;--brand-2:@store.SecondaryColor">
-                        <div class="brand-preview-header">
+                    <div class="form-label mt-4">Prévia</div>
+                    <div class="brand-preview" style="--brand:@store.PrimaryColor;--brand-2:@store.SecondaryColor">
+                        <div class="brand-preview-cover"></div>
+                        <div class="brand-preview-card">
                             @if (!string.IsNullOrEmpty(store.LogoPath)) { <img src="@store.LogoPath" alt="" /> }
-                            <strong>@(string.IsNullOrWhiteSpace(store.Name) ? "Nome da loja" : store.Name)</strong>
+                            else { <div class="fallback">@(string.IsNullOrWhiteSpace(store.Name) ? "?" : store.Name[..1].ToUpperInvariant())</div> }
+                            <div>
+                                <strong>@(string.IsNullOrWhiteSpace(store.Name) ? "Nome da loja" : store.Name)</strong>
+                                <div class="small text-muted">@(store.Description ?? "Descrição da loja")</div>
+                            </div>
                         </div>
-                        <button class="btn-brand" disabled>Adicionar ao carrinho</button>
+                        <button class="btn-brand" disabled>Ver sacola</button>
                     </div>
 
                     <div class="mt-4 d-flex gap-2">
-                        <button class="btn btn-dark" @onclick="SaveAsync" disabled="@busy">Salvar</button>
-                        @if (!isNew) { <a class="btn btn-outline-secondary" href="/@store.Slug" target="_blank">Ver cardápio</a> }
+                        <button class="btn btn-primary" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+                        @if (!isNew) { <a class="btn btn-light" href="/@store.Slug" target="_blank">Ver cardápio</a> }
                     </div>
                 </div>
             </div>
@@ -95,7 +100,7 @@ else
         <div class="col-lg-5">
             <div class="card">
                 <div class="card-body">
-                    <h2 class="h5 mb-3">Acessos do lojista</h2>
+                    <h2 class="card-title-sm mb-3">Acessos do lojista</h2>
                     @if (isNew)
                     {
                         <p class="text-muted small mb-0">Salve a loja para criar os acessos.</p>
@@ -114,22 +119,22 @@ else
                                         <div class="small text-muted">@u.Email</div>
                                     </div>
                                     @if (u.IsLocked) { <span class="badge text-bg-secondary me-2">Bloqueado</span> }
-                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleBlock(u)">@(u.IsLocked ? "Desbloquear" : "Bloquear")</button>
+                                    <button class="btn btn-sm btn-light" @onclick="() => ToggleBlock(u)">@(u.IsLocked ? "Desbloquear" : "Bloquear")</button>
                                 </div>
                                 <div class="input-group input-group-sm mt-2">
                                     <input class="form-control" type="text" placeholder="Nova senha" @bind="resetPasswords[u.Id]" />
-                                    <button class="btn btn-outline-dark" @onclick="() => ResetPassword(u)">Redefinir senha</button>
+                                    <button class="btn btn-light" @onclick="() => ResetPassword(u)">Redefinir senha</button>
                                 </div>
                             </div>
                         }
 
                         <hr />
-                        <h3 class="h6">Novo acesso</h3>
+                        <h3 class="card-title-sm">Novo acesso</h3>
                         <div class="vstack gap-2">
                             <input class="form-control" placeholder="Nome" @bind="newUser.Name" />
                             <input class="form-control" placeholder="E-mail" type="email" @bind="newUser.Email" />
                             <input class="form-control" placeholder="Senha inicial (mín. 8, com maiúscula, minúscula e número)" type="text" @bind="newUser.Password" />
-                            <button class="btn btn-dark" @onclick="CreateUser" disabled="@busy">Criar acesso</button>
+                            <button class="btn btn-primary" @onclick="CreateUser" disabled="@busy">Criar acesso</button>
                         </div>
                     }
                 </div>

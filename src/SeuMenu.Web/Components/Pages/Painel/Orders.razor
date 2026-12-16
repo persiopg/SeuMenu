@@ -8,65 +8,86 @@
 
 <PageTitle>Pedidos - Painel</PageTitle>
 
-<div class="d-flex align-items-center mb-3">
-    <h1 class="h3 mb-0 me-auto">Pedidos</h1>
-    <button class="btn btn-outline-dark btn-sm" @onclick="Reload">Atualizar</button>
-</div>
-<p class="small text-muted">Os pedidos chegam no seu WhatsApp. Aqui fica o histórico; a lista atualiza sozinha a cada 30 segundos.</p>
+<PageHeader Title="Pedidos" Subtitle="Os pedidos chegam no seu WhatsApp. Aqui fica o histórico, que se atualiza sozinho a cada 30 segundos.">
+    <button class="btn btn-light" @onclick="Reload"><Icon Name="refresh" Size="16" /> Atualizar</button>
+</PageHeader>
 
 <ErrorList Errors="errors" />
 
 @if (orders is null)
 {
-    <p>Carregando...</p>
+    <p class="text-muted">Carregando...</p>
 }
 else if (orders.Count == 0)
 {
-    <div class="alert alert-light border">Nenhum pedido ainda.</div>
+    <div class="section-card empty-state">
+        <div class="icon-wrap"><Icon Name="inbox" Size="26" /></div>
+        <strong>Nenhum pedido ainda</strong>
+        Assim que um cliente pedir pelo cardápio, ele aparece aqui.
+    </div>
 }
 else
 {
-    @foreach (var o in orders)
+    <div class="filter-pills">
+        <button class="@(filter is null ? "active" : "")" @onclick="() => filter = null">Todos <span class="count">@orders.Count</span></button>
+        @foreach (var s in Enum.GetValues<OrderStatus>())
+        {
+            var n = orders.Count(o => o.Status == s);
+            <button class="@(filter == s ? "active" : "")" @onclick="() => filter = s">@StatusLabel(s) <span class="count">@n</span></button>
+        }
+    </div>
+
+    @foreach (var o in orders.Where(o => filter is null || o.Status == filter))
     {
-        <div class="card mb-2 @(o.Status == OrderStatus.Canceled ? "opacity-50" : "")">
-            <div class="card-body py-2">
-                <div class="d-flex align-items-center gap-3 flex-wrap" role="button" @onclick="() => Toggle(o.Id)">
-                    <strong>#@o.Number</strong>
-                    <span class="text-muted small">@ToLocal(o.CreatedAt).ToString("dd/MM HH:mm")</span>
-                    <span>@o.CustomerName</span>
-                    <span class="badge text-bg-light border">@(o.Fulfillment == FulfillmentType.Delivery ? "Entrega" : "Retirada")</span>
-                    <span class="badge text-bg-light border">@Formatting.PaymentLabel(o.PaymentMethod)</span>
-                    <strong class="ms-auto">@Formatting.Money(o.Total)</strong>
-                    <span class="badge @StatusClass(o.Status)">@StatusLabel(o.Status)</span>
+        <div class="order-card st-@o.Status">
+            <div class="order-head" role="button" @onclick="() => Toggle(o.Id)">
+                <span class="order-num">#@o.Number</span>
+                <div>
+                    <div class="order-customer">@o.CustomerName</div>
+                    <div class="order-when">@ToLocal(o.CreatedAt).ToString("dd/MM HH:mm") · @o.Items.Sum(i => i.Quantity) @(o.Items.Sum(i => i.Quantity) == 1 ? "item" : "itens")</div>
                 </div>
-                @if (expanded.Contains(o.Id))
+                @if (o.Fulfillment == FulfillmentType.DineIn)
                 {
-                    <hr class="my-2" />
-                    <ul class="list-unstyled small mb-2">
+                    <span class="badge badge-mesa"><Icon Name="hash" Size="12" /> Mesa @o.TableNumber</span>
+                }
+                else
+                {
+                    <span class="badge badge-soft">@(o.Fulfillment == FulfillmentType.Delivery ? "Entrega" : "Retirada")</span>
+                }
+                <span class="order-total">@Formatting.Money(o.Total)</span>
+                <span class="badge @StatusClass(o.Status)">@StatusLabel(o.Status)</span>
+                <Icon Name="@(expanded.Contains(o.Id) ? "chevron-down" : "chevron-right")" Size="16" Class="text-muted" />
+            </div>
+            @if (expanded.Contains(o.Id))
+            {
+                <div class="order-body">
+                    <ul class="order-items">
                         @foreach (var i in o.Items)
                         {
                             <li>
-                                <strong>@i.Quantity x @i.ProductName</strong> - @Formatting.Money(i.LineTotal)
-                                @foreach (var a in i.Addons) { <div class="ms-3">+ @a.Quantity x @a.Name</div> }
-                                @foreach (var r in i.RemovedIngredients) { <div class="ms-3">- sem @r</div> }
-                                @if (!string.IsNullOrEmpty(i.Notes)) { <div class="ms-3 fst-italic">Obs.: @i.Notes</div> }
+                                <div class="d-flex justify-content-between"><strong>@i.Quantity× @i.ProductName</strong><span>@Formatting.Money(i.LineTotal)</span></div>
+                                @foreach (var a in i.Addons) { <div class="sub">+ @a.Quantity× @a.Name</div> }
+                                @foreach (var r in i.RemovedIngredients) { <div class="sub">sem @r</div> }
+                                @if (!string.IsNullOrEmpty(i.Notes)) { <div class="sub fst-italic">Obs.: @i.Notes</div> }
                             </li>
                         }
                     </ul>
-                    <div class="small">
-                        <div>Telefone: @o.CustomerPhone</div>
-                        @if (o.Address is not null) { <div>Endereço: @o.Address</div> }
-                        @if (o.ChangeFor is not null) { <div>Troco para: @Formatting.Money(o.ChangeFor.Value)</div> }
-                        @if (!string.IsNullOrEmpty(o.Notes)) { <div>Obs.: @o.Notes</div> }
+                    <div class="order-meta">
+                        @if (!string.IsNullOrEmpty(o.CustomerPhone)) { <div><span>Telefone</span>@o.CustomerPhone</div> }
+                        @if (o.Address is not null) { <div><span>Endereço</span>@o.Address</div> }
+                        @if (o.Fulfillment == FulfillmentType.DineIn) { <div><span>Mesa</span>@o.TableNumber</div> }
+                        <div><span>Pagamento</span>@Formatting.PaymentLabel(o.PaymentMethod)@(o.ChangeFor is not null ? $" (troco p/ {Formatting.Money(o.ChangeFor.Value)})" : "")</div>
+                        @if (o.DeliveryFee > 0) { <div><span>Taxa de entrega</span>@Formatting.Money(o.DeliveryFee)</div> }
+                        @if (!string.IsNullOrEmpty(o.Notes)) { <div><span>Observações</span>@o.Notes</div> }
                     </div>
-                    <div class="d-flex gap-2 mt-2">
+                    <div class="d-flex gap-2 mt-3 flex-wrap">
                         @foreach (var s in Enum.GetValues<OrderStatus>().Where(s => s != o.Status))
                         {
-                            <button class="btn btn-sm btn-outline-dark" @onclick="() => SetStatus(o, s)">@StatusLabel(s)</button>
+                            <button class="btn btn-sm @(s == OrderStatus.Canceled ? "btn-ghost-danger" : "btn-light")" @onclick="() => SetStatus(o, s)">Marcar como @StatusLabel(s).ToLowerInvariant()</button>
                         }
                     </div>
-                }
-            </div>
+                </div>
+            }
         </div>
     }
 }
@@ -76,6 +97,7 @@ else
 
     private List<Order>? orders;
     private readonly HashSet<Guid> expanded = [];
+    private OrderStatus? filter;
     private IReadOnlyList<string>? errors;
     private Timer? timer;
 
@@ -116,10 +138,10 @@ else
 
     private static string StatusClass(OrderStatus s) => s switch
     {
-        OrderStatus.Sent => "text-bg-warning",
-        OrderStatus.Confirmed => "text-bg-primary",
-        OrderStatus.Completed => "text-bg-success",
-        _ => "text-bg-secondary",
+        OrderStatus.Sent => "badge-soft-warning",
+        OrderStatus.Confirmed => "badge-soft-info",
+        OrderStatus.Completed => "badge-soft-success",
+        _ => "badge-soft-muted",
     };
 
     public void Dispose() => timer?.Dispose();

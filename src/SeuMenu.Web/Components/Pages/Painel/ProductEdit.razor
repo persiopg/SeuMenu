@@ -11,8 +11,7 @@
 
 <PageTitle>@(isNew ? "Novo produto" : product?.Name) - Painel</PageTitle>
 
-<a href="/painel/cardapio" class="small text-decoration-none">&larr; Cardápio</a>
-<h1 class="h3 mt-2 mb-4">@(isNew ? "Novo produto" : "Editar produto")</h1>
+<PageHeader Title="@(isNew ? "Novo produto" : "Editar produto")" BackHref="/painel/cardapio" BackText="Cardápio" />
 
 @if (product is null || categories is null)
 {
@@ -23,7 +22,7 @@ else
     <ErrorList Errors="errors" />
     <div class="row g-4">
         <div class="col-lg-7">
-            <div class="card card-body">
+            <div class="section-card">
                 <div class="row g-3">
                     <div class="col-md-8">
                         <label class="form-label">Nome</label>
@@ -56,13 +55,23 @@ else
                     </div>
                     <div class="col-12">
                         <label class="form-label">Foto</label>
-                        <div class="d-flex align-items-center gap-3">
+                        <div class="upload-box">
                             @if (!string.IsNullOrEmpty(product.ImagePath))
                             {
                                 <img src="@product.ImagePath" class="thumb-lg" alt="" />
-                                <button class="btn btn-sm btn-outline-danger" @onclick="() => product.ImagePath = null">Remover</button>
                             }
-                            <InputFile OnChange="UploadImage" accept=".jpg,.jpeg,.png,.webp" class="form-control" />
+                            else
+                            {
+                                <div class="upload-empty"><Icon Name="image" Size="28" /></div>
+                            }
+                            <div class="flex-grow-1" style="min-width:200px">
+                                <InputFile OnChange="UploadImage" accept=".jpg,.jpeg,.png,.webp" class="form-control" />
+                                <div class="form-text">JPG, PNG ou WEBP. A foto é otimizada automaticamente.</div>
+                                @if (!string.IsNullOrEmpty(product.ImagePath))
+                                {
+                                    <button class="btn btn-sm btn-ghost-danger mt-1 px-0" @onclick="() => product.ImagePath = null"><Icon Name="trash" Size="14" /> Remover foto</button>
+                                }
+                            </div>
                         </div>
                         @if (uploadError is not null) { <div class="text-danger small mt-1">@uploadError</div> }
                     </div>
@@ -77,40 +86,40 @@ else
         </div>
 
         <div class="col-lg-5">
-            <div class="card card-body mb-3">
-                <h2 class="h6">Adicionais</h2>
-                <p class="small text-muted">Itens extras pagos que o cliente pode incluir (ex.: bacon, queijo extra).</p>
+            <div class="section-card">
+                <h2 class="card-title-sm">Adicionais</h2>
+                <p class="card-hint">Itens extras pagos que o cliente pode incluir (ex.: bacon, queijo extra).</p>
                 @foreach (var a in product.Addons)
                 {
                     <div class="row g-2 align-items-center mb-2">
                         <div class="col-5"><input class="form-control form-control-sm" placeholder="Nome" @bind="a.Name" /></div>
                         <div class="col-3"><input type="number" step="0.01" min="0" class="form-control form-control-sm" title="Preço" @bind="a.Price" /></div>
                         <div class="col-2"><input type="number" min="1" class="form-control form-control-sm" title="Máx. por unidade" @bind="a.MaxQuantity" /></div>
-                        <div class="col-2 text-end"><button class="btn btn-sm btn-outline-danger" @onclick="() => product.Addons.Remove(a)">&times;</button></div>
+                        <div class="col-2 text-end"><button class="btn btn-sm btn-icon btn-ghost-danger" title="Remover" @onclick="() => product.Addons.Remove(a)"><Icon Name="x" Size="14" /></button></div>
                     </div>
                 }
                 <div class="small text-muted mb-2">Colunas: nome · preço · máximo por unidade</div>
-                <button class="btn btn-sm btn-outline-dark" @onclick="() => product.Addons.Add(new ProductAddon { ProductId = product.Id })">+ Adicional</button>
+                <button class="btn btn-sm btn-light" @onclick="() => product.Addons.Add(new ProductAddon { ProductId = product.Id })">+ Adicional</button>
             </div>
 
-            <div class="card card-body">
-                <h2 class="h6">Ingredientes removíveis</h2>
-                <p class="small text-muted">O cliente pode pedir sem estes itens (ex.: cebola, tomate).</p>
+            <div class="section-card">
+                <h2 class="card-title-sm">Ingredientes removíveis</h2>
+                <p class="card-hint">O cliente pode pedir sem estes itens (ex.: cebola, tomate).</p>
                 @foreach (var i in product.Ingredients)
                 {
                     <div class="input-group input-group-sm mb-2">
                         <input class="form-control" placeholder="Ingrediente" @bind="i.Name" />
-                        <button class="btn btn-outline-danger" @onclick="() => product.Ingredients.Remove(i)">&times;</button>
+                        <button class="btn btn-ghost-danger" title="Remover" @onclick="() => product.Ingredients.Remove(i)"><Icon Name="x" Size="14" /></button>
                     </div>
                 }
-                <button class="btn btn-sm btn-outline-dark" @onclick="() => product.Ingredients.Add(new ProductIngredient { ProductId = product.Id })">+ Ingrediente</button>
+                <button class="btn btn-sm btn-light" @onclick="() => product.Ingredients.Add(new ProductIngredient { ProductId = product.Id })">+ Ingrediente</button>
             </div>
         </div>
     </div>
 
-    <div class="mt-4 d-flex gap-2">
-        <button class="btn btn-dark" @onclick="SaveAsync" disabled="@busy">Salvar produto</button>
-        <a class="btn btn-outline-secondary" href="/painel/cardapio">Cancelar</a>
+    <div class="sticky-actions">
+        <button class="btn btn-primary" @onclick="SaveAsync" disabled="@busy">Salvar produto</button>
+        <a class="btn btn-light" href="/painel/cardapio">Cancelar</a>
     </div>
 }
 

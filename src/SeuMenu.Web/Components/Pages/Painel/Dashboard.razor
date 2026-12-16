@@ -1,52 +1,96 @@
 @page "/painel"
 @attribute [Authorize(Roles = Roles.StoreOwner)]
 @layout BackofficeLayout
+@rendermode InteractiveServer
 @inherits StorePageBase
 @inject StoreService Stores
 @inject OrderService Orders
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 <PageTitle>Painel - SeuMenu</PageTitle>
 
 @if (store is not null)
 {
     var menuUrl = Nav.BaseUri + store.Slug;
-    <div class="d-flex align-items-center gap-3 mb-4">
-        @if (!string.IsNullOrEmpty(store.LogoPath)) { <img src="@store.LogoPath" class="logo-preview" alt="" /> }
-        <div>
-            <h1 class="h3 mb-0">@store.Name</h1>
-            <a href="@menuUrl" target="_blank" class="small">@menuUrl</a>
+    <div class="page-head">
+        <div class="store-hero">
+            @if (!string.IsNullOrEmpty(store.LogoPath))
+            {
+                <img src="@store.LogoPath" class="store-hero-logo" alt="" />
+            }
+            else
+            {
+                <div class="store-hero-fallback" style="background:@store.PrimaryColor">@store.Name[..1].ToUpperInvariant()</div>
+            }
+            <div class="flex-grow-1" style="min-width:0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h1 class="page-title">@store.Name</h1>
+                    <span class="status-toggle @(store.IsOpen ? "open" : "closed")"><span class="dot"></span>@(store.IsOpen ? "Aberta" : "Fechada")</span>
+                </div>
+                <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+                    <div class="link-box">
+                        <code>@menuUrl</code>
+                        <button class="btn btn-sm btn-light" @onclick="() => Copy(menuUrl)"><Icon Name="@(copied ? "check" : "copy")" Size="14" /> @(copied ? "Copiado" : "Copiar")</button>
+                        <a class="btn btn-sm btn-light" href="@menuUrl" target="_blank"><Icon Name="external" Size="14" /> Abrir</a>
+                    </div>
+                </div>
+            </div>
+            <button class="btn @(store.IsOpen ? "btn-light" : "btn-primary")" @onclick="ToggleOpen" disabled="@busy">
+                @(store.IsOpen ? "Fechar a loja" : "Abrir a loja")
+            </button>
         </div>
-        <span class="ms-auto badge @(store.IsOpen ? "text-bg-success" : "text-bg-secondary") fs-6">@(store.IsOpen ? "Aberta" : "Fechada")</span>
     </div>
 
     <div class="row g-3 mb-4">
-        <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Pedidos hoje</div><div class="fs-3 fw-bold">@todayCount</div></div></div>
-        <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Vendido hoje</div><div class="fs-3 fw-bold">@Formatting.Money(todayTotal)</div></div></div>
-        <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Total de pedidos</div><div class="fs-3 fw-bold">@store.LastOrderNumber</div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="receipt" Size="20" /></div><div><div class="stat-label">Pedidos hoje</div><div class="stat-value">@todayCount</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="trending" Size="20" /></div><div><div class="stat-label">Vendido hoje</div><div class="stat-value">@Formatting.Money(todayTotal)</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="wallet" Size="20" /></div><div><div class="stat-label">Ticket médio hoje</div><div class="stat-value">@Formatting.Money(todayCount == 0 ? 0 : todayTotal / todayCount)</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="inbox" Size="20" /></div><div><div class="stat-label">Aguardando</div><div class="stat-value">@pendingCount</div></div></div></div>
     </div>
 
+    <h2 class="h6 fw-bold text-uppercase text-muted small mb-3" style="letter-spacing:.05em">Atalhos</h2>
     <div class="row g-3">
-        <div class="col-md-4"><a class="card card-body text-decoration-none h-100 tile" href="/painel/cardapio"><strong>Cardápio</strong><span class="text-muted small">Categorias, produtos, adicionais e estoque</span></a></div>
-        <div class="col-md-4"><a class="card card-body text-decoration-none h-100 tile" href="/painel/pedidos"><strong>Pedidos</strong><span class="text-muted small">Histórico e status dos pedidos</span></a></div>
-        <div class="col-md-4"><a class="card card-body text-decoration-none h-100 tile" href="/painel/loja"><strong>Minha loja</strong><span class="text-muted small">Horários, entrega, taxas e pagamentos</span></a></div>
+        <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/pedidos"><span class="tile-icon"><Icon Name="receipt" Size="20" /></span><div><strong>Pedidos</strong><span>Acompanhe e mude o status</span></div></a></div>
+        <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/cardapio"><span class="tile-icon"><Icon Name="menu-book" Size="20" /></span><div><strong>Cardápio</strong><span>Produtos, fotos e estoque</span></div></a></div>
+        <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/mesas"><span class="tile-icon"><Icon Name="hash" Size="20" /></span><div><strong>Mesas e QR codes</strong><span>Pedidos pela mesa</span></div></a></div>
+        <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/loja"><span class="tile-icon"><Icon Name="store" Size="20" /></span><div><strong>Configurações</strong><span>Horário, entrega e pagamento</span></div></a></div>
     </div>
 }
 
 @code {
     private Store? store;
     private int todayCount;
+    private int pendingCount;
     private decimal todayTotal;
+    private bool copied;
+    private bool busy;
 
     protected override async Task OnStoreInitializedAsync()
     {
         store = await Stores.GetAsync(StoreId);
         var tz = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
         var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz).Date;
-        var todays = (await Orders.ListAsync(StoreId, 500))
+        var recent = await Orders.ListAsync(StoreId, 500);
+        var todays = recent
             .Where(o => o.Status != OrderStatus.Canceled && TimeZoneInfo.ConvertTime(o.CreatedAt, tz).Date == today)
             .ToList();
         todayCount = todays.Count;
         todayTotal = todays.Sum(o => o.Total);
+        pendingCount = recent.Count(o => o.Status == OrderStatus.Sent);
+    }
+
+    private async Task Copy(string text)
+    {
+        copied = await JS.TryInvokeAsync<bool>("seuMenu.copy", text);
+    }
+
+    private async Task ToggleOpen()
+    {
+        busy = true;
+        store!.IsOpen = !store.IsOpen;
+        var result = await Stores.SaveSettingsAsync(StoreId, store);
+        if (!result.Succeeded) store.IsOpen = !store.IsOpen;
+        busy = false;
     }
 }

@@ -97,6 +97,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(o => o.CustomerName).HasMaxLength(120);
             e.Property(o => o.CustomerPhone).HasMaxLength(30);
             e.Property(o => o.Notes).HasMaxLength(500);
+            e.Property(o => o.TableNumber).HasMaxLength(10);
             e.OwnsOne(o => o.Address, a =>
             {
                 a.Property(x => x.Street).HasMaxLength(200);

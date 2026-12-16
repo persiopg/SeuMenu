@@ -1,0 +1,121 @@
+@page "/painel/mesas"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@using QRCoder
+@inject StoreService Stores
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Mesas e QR codes - Painel</PageTitle>
+
+<PageHeader Title="Mesas e QR codes" Subtitle="O cliente aponta a câmera para o QR code da mesa, monta o pedido e ele chega no seu WhatsApp com o número da mesa.">
+    @if (store is { AcceptsDineIn: true, TableCount: > 0 })
+    {
+        <button class="btn btn-primary" onclick="window.print()"><Icon Name="receipt" Size="16" /> Imprimir QR codes</button>
+    }
+</PageHeader>
+
+@if (store is not null)
+{
+    <div class="section-card no-print mb-4">
+        <ErrorList Errors="errors" />
+        @if (saved) { <div class="alert alert-success py-2">Salvo.</div> }
+        <div class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <div class="form-check form-switch mb-0">
+                    <input id="dinein" type="checkbox" class="form-check-input" @bind="store.AcceptsDineIn" />
+                    <label for="dinein" class="form-check-label fw-semibold">Aceitar pedidos pela mesa</label>
+                </div>
+                <div class="form-text">Desligado, o cardápio da mesa fica só para consulta.</div>
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="tables">Quantidade de mesas</label>
+                <input id="tables" type="number" min="0" max="@StoreLimits.MaxTables" class="form-control" @bind="store.TableCount" />
+            </div>
+            <div class="col-6 col-md-4">
+                <button class="btn btn-primary w-100" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+            </div>
+        </div>
+        <hr />
+        <div class="small text-muted mb-1">Cardápio do salão sem mesa definida (o cliente digita a mesa):</div>
+        <div class="link-box" style="width:fit-content">
+            <code>@SalonUrl</code>
+            <button class="btn btn-sm btn-light" @onclick="() => Copy(SalonUrl)"><Icon Name="@(copied ? "check" : "copy")" Size="14" /> @(copied ? "Copiado" : "Copiar")</button>
+            <a class="btn btn-sm btn-light" href="@SalonUrl" target="_blank"><Icon Name="external" Size="14" /> Abrir</a>
+        </div>
+    </div>
+
+    @if (!store.AcceptsDineIn)
+    {
+        <div class="section-card empty-state">
+            <div class="icon-wrap"><Icon Name="hash" Size="26" /></div>
+            <strong>Pedidos pela mesa estão desligados</strong>
+            Ligue a opção acima e informe quantas mesas a loja tem para gerar os QR codes.
+        </div>
+    }
+    else if (store.TableCount == 0)
+    {
+        <div class="section-card empty-state">
+            <div class="icon-wrap"><Icon Name="hash" Size="26" /></div>
+            <strong>Informe a quantidade de mesas</strong>
+            Os QR codes aparecem aqui, prontos para imprimir.
+        </div>
+    }
+    else
+    {
+        <div class="qr-grid">
+            @for (var n = 1; n <= savedTableCount; n++)
+            {
+                var url = $"{SalonUrl}/{n}";
+                <div class="qr-card">
+                    <div class="qr-store" style="color:@store.PrimaryColor">@store.Name</div>
+                    <div class="qr-table">Mesa @n</div>
+                    <div class="qr-code">@((MarkupString)Qr(url))</div>
+                    <div class="qr-hint">Aponte a câmera do celular para ver o cardápio e fazer seu pedido</div>
+                    <a class="qr-link no-print" href="@url" target="_blank">abrir</a>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private Store? store;
+    private int savedTableCount;
+    private bool busy;
+    private bool saved;
+    private bool copied;
+    private IReadOnlyList<string>? errors;
+
+    private string SalonUrl => $"{Nav.BaseUri}{store!.Slug}/mesa";
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        store = await Stores.GetAsync(StoreId);
+        savedTableCount = store?.TableCount ?? 0;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true; saved = false;
+        var result = await Stores.SaveSettingsAsync(StoreId, store!);
+        busy = false;
+        errors = result.Errors;
+        if (result.Succeeded)
+        {
+            saved = true;
+            savedTableCount = store!.TableCount;
+        }
+    }
+
+    private async Task Copy(string text) => copied = await JS.TryInvokeAsync<bool>("seuMenu.copy", text);
+
+    private static string Qr(string text)
+    {
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
+        return new SvgQRCode(data).GetGraphic(10, "#111827", "#ffffff", drawQuietZones: true, sizingMode: SvgQRCode.SizingMode.ViewBoxAttribute);
+    }
+}

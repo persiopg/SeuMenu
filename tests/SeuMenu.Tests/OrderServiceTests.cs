@@ -150,4 +150,63 @@ public class OrderServiceTests
         req.Fulfillment = FulfillmentType.Pickup;
         Assert.True((await service.PlaceOrderAsync("loja", req)).Succeeded);
     }
+
+    private async Task EnableDineInAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var s = await db.Stores.SingleAsync();
+        s.AcceptsDineIn = true;
+        await db.SaveChangesAsync();
+    }
+
+    private PlaceOrderRequest TableRequest(string? table, params CartLine[] lines) => new()
+    {
+        CustomerName = "Bia",
+        CustomerPhone = "",
+        Fulfillment = FulfillmentType.DineIn,
+        TableNumber = table,
+        PaymentMethod = PaymentMethods.None,
+        Items = lines.ToList(),
+    };
+
+    [Fact]
+    public async Task Table_order_is_refused_when_store_does_not_accept_it()
+    {
+        var result = await service.PlaceOrderAsync("loja", TableRequest("5", new CartLine { ProductId = burger.Id }));
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Contains("mesa"));
+    }
+
+    [Fact]
+    public async Task Table_order_needs_no_phone_address_payment_or_minimum()
+    {
+        await EnableDineInAsync();
+
+        // Refri (R$ 6) fica abaixo do pedido mínimo de R$ 10, que só vale para delivery/retirada.
+        var result = await service.PlaceOrderAsync("loja", TableRequest(" 5 ", new CartLine { ProductId = soda.Id }));
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        var order = result.Value!.Order;
+        Assert.Equal("5", order.TableNumber);
+        Assert.Null(order.Address);
+        Assert.Equal(0m, order.DeliveryFee);
+        Assert.Equal(6m, order.Total);
+        var text = Uri.UnescapeDataString(result.Value.WhatsAppUrl);
+        Assert.Contains("MESA 5", text);
+        Assert.Contains("No final, no caixa", text);
+    }
+
+    [Fact]
+    public async Task Table_order_requires_table_number_and_valid_optional_phone()
+    {
+        await EnableDineInAsync();
+
+        var noTable = await service.PlaceOrderAsync("loja", TableRequest(null, new CartLine { ProductId = burger.Id }));
+        Assert.Contains(noTable.Errors, e => e.Contains("número da mesa"));
+
+        var badPhone = TableRequest("3", new CartLine { ProductId = burger.Id });
+        badPhone.CustomerPhone = "123";
+        Assert.Contains((await service.PlaceOrderAsync("loja", badPhone)).Errors, e => e.Contains("telefone"));
+    }
 }

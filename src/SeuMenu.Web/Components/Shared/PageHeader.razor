@@ -1,0 +1,27 @@
+@* Cabeçalho padrão das telas do painel/admin: voltar (opcional), título, subtítulo e ações à direita. *@
+<div class="page-head">
+    @if (BackHref is not null)
+    {
+        <a href="@BackHref" class="page-back"><Icon Name="chevron-left" Size="16" /> @BackText</a>
+    }
+    <div class="page-head-row">
+        <div class="page-head-text">
+            <h1 class="page-title">@Title</h1>
+            @if (Subtitle is not null) { <p class="page-subtitle">@Subtitle</p> }
+            @SubtitleContent
+        </div>
+        @if (ChildContent is not null)
+        {
+            <div class="page-actions">@ChildContent</div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public RenderFragment? SubtitleContent { get; set; }
+    [Parameter] public string? BackHref { get; set; }
+    [Parameter] public string BackText { get; set; } = "Voltar";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

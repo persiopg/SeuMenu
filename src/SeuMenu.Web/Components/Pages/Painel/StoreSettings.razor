@@ -7,7 +7,7 @@
 
 <PageTitle>Minha loja - Painel</PageTitle>
 
-<h1 class="h3 mb-4">Minha loja</h1>
+<PageHeader Title="Configurações da loja" Subtitle="Horário, entrega, pagamento e contato. Pedidos pela mesa ficam em Mesas e QR codes." />
 
 @if (store is not null)
 {
@@ -16,8 +16,8 @@
 
     <div class="row g-4">
         <div class="col-lg-6">
-            <div class="card card-body">
-                <h2 class="h6 mb-3">Funcionamento</h2>
+            <div class="section-card">
+                <h2 class="card-title-sm mb-3">Funcionamento</h2>
                 <div class="form-check form-switch mb-3">
                     <input id="open" type="checkbox" class="form-check-input" @bind="store.IsOpen" />
                     <label for="open" class="form-check-label fw-semibold">Loja aberta para pedidos</label>
@@ -35,8 +35,8 @@
         </div>
 
         <div class="col-lg-6">
-            <div class="card card-body mb-4">
-                <h2 class="h6 mb-3">Entrega</h2>
+            <div class="section-card">
+                <h2 class="card-title-sm mb-3">Entrega</h2>
                 <div class="d-flex gap-4 mb-3">
                     <div class="form-check">
                         <input id="delivery" type="checkbox" class="form-check-input" @bind="store.AcceptsDelivery" />
@@ -59,8 +59,8 @@
                 </div>
             </div>
 
-            <div class="card card-body">
-                <h2 class="h6 mb-3">Formas de pagamento</h2>
+            <div class="section-card">
+                <h2 class="card-title-sm mb-3">Formas de pagamento</h2>
                 @foreach (var method in AllMethods)
                 {
                     <div class="form-check">
@@ -76,8 +76,8 @@
         </div>
     </div>
 
-    <div class="mt-4">
-        <button class="btn btn-dark" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+    <div class="sticky-actions">
+        <button class="btn btn-primary" @onclick="SaveAsync" disabled="@busy">Salvar configurações</button>
     </div>
     <p class="small text-muted mt-3">Nome, endereço do cardápio, logo e cores são definidos pelo suporte SeuMenu.</p>
 }

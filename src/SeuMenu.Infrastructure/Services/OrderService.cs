@@ -21,6 +21,8 @@ public class PlaceOrderRequest
     public string CustomerPhone { get; set; } = "";
     public FulfillmentType Fulfillment { get; set; }
     public DeliveryAddress Address { get; set; } = new();
+    /// <summary>Mesa, quando o pedido é para consumo no local.</summary>
+    public string? TableNumber { get; set; }
     public PaymentMethods PaymentMethod { get; set; }
     public decimal? ChangeFor { get; set; }
     public string? Notes { get; set; }
@@ -60,7 +62,10 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
         if (!store.IsOpen) errors.Add("A loja está fechada no momento.");
         if (req.Items.Count == 0) errors.Add("Seu carrinho está vazio.");
         if (string.IsNullOrWhiteSpace(req.CustomerName)) errors.Add("Informe seu nome.");
-        if (Formatting.OnlyDigits(req.CustomerPhone).Length < 10) errors.Add("Informe um telefone válido com DDD.");
+        var dineIn = req.Fulfillment == FulfillmentType.DineIn;
+        // Na mesa o telefone é opcional; se vier, precisa ser válido.
+        var phoneDigits = Formatting.OnlyDigits(req.CustomerPhone).Length;
+        if (dineIn ? phoneDigits is > 0 and < 10 : phoneDigits < 10) errors.Add("Informe um telefone válido com DDD.");
 
         if (req.Fulfillment == FulfillmentType.Delivery)
         {
@@ -69,9 +74,21 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
                      || string.IsNullOrWhiteSpace(req.Address.Neighborhood))
                 errors.Add("Informe rua, número e bairro para entrega.");
         }
-        else if (!store.AcceptsPickup) errors.Add("Esta loja não aceita retirada.");
+        else if (req.Fulfillment == FulfillmentType.Pickup)
+        {
+            if (!store.AcceptsPickup) errors.Add("Esta loja não aceita retirada.");
+        }
+        else if (dineIn)
+        {
+            if (!store.AcceptsDineIn) errors.Add("Esta loja não aceita pedidos pela mesa.");
+            else if (string.IsNullOrWhiteSpace(req.TableNumber)) errors.Add("Informe o número da mesa.");
+            else if (req.TableNumber.Trim().Length > 10) errors.Add("Número da mesa inválido.");
+        }
+        else errors.Add("Forma de recebimento inválida.");
 
-        if (req.PaymentMethod == PaymentMethods.None || !Enum.IsDefined(req.PaymentMethod) || !store.PaymentMethods.HasFlag(req.PaymentMethod))
+        // Na mesa o pagamento é no final, então pode vir sem forma escolhida.
+        var noPayment = dineIn && req.PaymentMethod == PaymentMethods.None;
+        if (!noPayment && (req.PaymentMethod == PaymentMethods.None || !Enum.IsDefined(req.PaymentMethod) || !store.PaymentMethods.HasFlag(req.PaymentMethod)))
             errors.Add("Forma de pagamento não aceita por esta loja.");
 
         if (errors.Count > 0) return Result<PlacedOrder>.Fail(errors);
@@ -90,6 +107,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
             CustomerPhone = req.CustomerPhone.Trim(),
             Fulfillment = req.Fulfillment,
             Address = req.Fulfillment == FulfillmentType.Delivery ? Clean(req.Address) : null,
+            TableNumber = dineIn ? req.TableNumber!.Trim() : null,
             PaymentMethod = req.PaymentMethod,
             Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
         };
@@ -152,7 +170,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
 
         order.RecalculateTotals(store.DeliveryFee);
 
-        if (order.Subtotal < store.MinimumOrder)
+        if (!dineIn && order.Subtotal < store.MinimumOrder)
             errors.Add($"Pedido mínimo: {Formatting.Money(store.MinimumOrder)}.");
 
         if (order.PaymentMethod == PaymentMethods.Cash && req.ChangeFor is > 0)

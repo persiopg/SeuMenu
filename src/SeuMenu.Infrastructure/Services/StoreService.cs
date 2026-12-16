@@ -104,6 +104,8 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory)
         to.IsOpen = from.IsOpen;
         to.AcceptsDelivery = from.AcceptsDelivery;
         to.AcceptsPickup = from.AcceptsPickup;
+        to.AcceptsDineIn = from.AcceptsDineIn;
+        to.TableCount = from.TableCount;
         to.DeliveryFee = from.DeliveryFee;
         to.MinimumOrder = from.MinimumOrder;
         to.PaymentMethods = from.PaymentMethods;
@@ -116,7 +118,8 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory)
         var digits = Formatting.OnlyDigits(s.WhatsAppNumber);
         if (digits.Length is < 12 or > 15) errors.Add("WhatsApp deve ter DDI + DDD + número (ex.: 5511999999999).");
         if (s.DeliveryFee < 0 || s.MinimumOrder < 0) errors.Add("Valores não podem ser negativos.");
-        if (!s.AcceptsDelivery && !s.AcceptsPickup) errors.Add("Aceite ao menos entrega ou retirada.");
+        if (!s.AcceptsDelivery && !s.AcceptsPickup && !s.AcceptsDineIn) errors.Add("Aceite ao menos entrega, retirada ou pedidos na mesa.");
+        if (s.TableCount is < 0 or > StoreLimits.MaxTables) errors.Add($"Número de mesas deve ser entre 0 e {StoreLimits.MaxTables}.");
         if (s.PaymentMethods == PaymentMethods.None) errors.Add("Selecione ao menos uma forma de pagamento.");
         return errors;
     }

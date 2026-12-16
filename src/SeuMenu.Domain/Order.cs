@@ -11,6 +11,8 @@ public class Order : Entity
     public string CustomerPhone { get; set; } = "";
     public FulfillmentType Fulfillment { get; set; }
     public DeliveryAddress? Address { get; set; }
+    /// <summary>Mesa (somente consumo no local).</summary>
+    public string? TableNumber { get; set; }
 
     public PaymentMethods PaymentMethod { get; set; }
     /// <summary>Troco para (somente dinheiro).</summary>

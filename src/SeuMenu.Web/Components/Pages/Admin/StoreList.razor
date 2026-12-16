@@ -5,10 +5,9 @@
 
 <PageTitle>Lojas - SeuMenu Admin</PageTitle>
 
-<div class="d-flex align-items-center mb-3">
-    <h1 class="h3 mb-0 me-auto">Lojas</h1>
-    <a href="/admin/lojas/nova" class="btn btn-dark">+ Nova loja</a>
-</div>
+<PageHeader Title="Lojas" Subtitle="Todas as lojas da plataforma.">
+    <a href="/admin/lojas/nova" class="btn btn-primary"><Icon Name="plus" Size="16" /> Nova loja</a>
+</PageHeader>
 
 @if (stores is null)
 {
@@ -16,12 +15,13 @@
 }
 else if (stores.Count == 0)
 {
-    <div class="alert alert-light border">Nenhuma loja cadastrada ainda.</div>
+    <div class="section-card empty-state"><div class="icon-wrap"><Icon Name="store" Size="26" /></div><strong>Nenhuma loja ainda</strong>Crie a primeira loja no botão acima.</div>
 }
 else
 {
+    <div class="section-card p-0 overflow-hidden">
     <div class="table-responsive">
-        <table class="table align-middle bg-white border">
+        <table class="table align-middle">
             <thead class="table-light">
                 <tr><th>Loja</th><th>Endereço</th><th>WhatsApp</th><th>Status</th><th></th></tr>
             </thead>
@@ -36,14 +36,15 @@ else
                         <td><a href="/@s.Slug" target="_blank">/@s.Slug</a></td>
                         <td>@s.WhatsAppNumber</td>
                         <td>
-                            @if (s.IsActive) { <span class="badge text-bg-success">Ativa</span> }
-                            else { <span class="badge text-bg-secondary">Inativa</span> }
+                            @if (s.IsActive) { <span class="badge badge-soft-success">Ativa</span> }
+                            else { <span class="badge badge-soft-muted">Inativa</span> }
                         </td>
-                        <td class="text-end"><a href="/admin/lojas/@s.Id" class="btn btn-sm btn-outline-dark">Gerenciar</a></td>
+                        <td class="text-end"><a href="/admin/lojas/@s.Id" class="btn btn-sm btn-light">Gerenciar</a></td>
                     </tr>
                 }
             </tbody>
         </table>
+    </div>
     </div>
 }
 

@@ -1,39 +1,109 @@
 @inherits LayoutComponentBase
 
-<nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
-    <div class="container">
-        <a class="navbar-brand fw-bold" href="/">SeuMenu</a>
-        <AuthorizeView>
-            <Authorized>
-                <ul class="navbar-nav me-auto">
-                    @if (context.User.IsInRole(Roles.SuperAdmin))
+<div class="bo-shell">
+    <AuthorizeView>
+        <Authorized>
+            @{
+                var isAdmin = context.User.IsInRole(Roles.SuperAdmin);
+                var isOwner = context.User.IsInRole(Roles.StoreOwner);
+                var name = context.User.GetDisplayName();
+            }
+            <aside class="bo-sidebar">
+                <a class="bo-brand" href="@(isAdmin ? "/admin" : "/painel")">
+                    <span class="bo-brand-mark"><Icon Name="menu-book" Size="18" /></span> SeuMenu
+                </a>
+                <nav class="bo-nav">
+                    @if (isAdmin)
                     {
-                        <li class="nav-item"><NavLink class="nav-link" href="/admin" Match="NavLinkMatch.Prefix">Lojas</NavLink></li>
+                        <div class="bo-nav-label">Gestão</div>
+                        <NavLink class="bo-link" href="/admin" Match="NavLinkMatch.Prefix"><Icon Name="store" /> Lojas</NavLink>
                     }
-                    @if (context.User.IsInRole(Roles.StoreOwner))
+                    @if (isOwner)
                     {
-                        <li class="nav-item"><NavLink class="nav-link" href="/painel" Match="NavLinkMatch.All">Início</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/painel/cardapio">Cardápio</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/painel/pedidos">Pedidos</NavLink></li>
-                        <li class="nav-item"><NavLink class="nav-link" href="/painel/loja">Minha loja</NavLink></li>
+                        <div class="bo-nav-label">Minha loja</div>
+                        @foreach (var item in OwnerNav)
+                        {
+                            <NavLink class="bo-link" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" /> @item.Label</NavLink>
+                        }
                     }
-                </ul>
-                <span class="navbar-text me-3 d-none d-md-inline small">@context.User.GetDisplayName()</span>
-                <form method="post" action="/logout" class="d-inline">
-                    <AntiforgeryToken />
-                    <button class="btn btn-outline-light btn-sm">Sair</button>
-                </form>
-            </Authorized>
-        </AuthorizeView>
-    </div>
-</nav>
+                </nav>
+                <div class="bo-user">
+                    <span class="bo-avatar">@Initials(name)</span>
+                    <div class="flex-grow-1 min-w-0" style="min-width:0">
+                        <div class="bo-user-name">@name</div>
+                        <div class="bo-user-role">@(isAdmin ? "Administrador" : "Lojista")</div>
+                    </div>
+                    <form method="post" action="/logout">
+                        <AntiforgeryToken />
+                        <button class="bo-logout" title="Sair" aria-label="Sair"><Icon Name="logout" /></button>
+                    </form>
+                </div>
+            </aside>
 
-<main class="container pb-5">
-    @Body
-</main>
+            <div class="bo-main">
+                <header class="bo-topbar">
+                    <a class="bo-brand" href="@(isAdmin ? "/admin" : "/painel")">
+                        <span class="bo-brand-mark"><Icon Name="menu-book" Size="16" /></span> SeuMenu
+                    </a>
+                    <form method="post" action="/logout" class="ms-auto">
+                        <AntiforgeryToken />
+                        <button class="bo-logout d-flex align-items-center gap-1 small fw-semibold"><Icon Name="logout" Size="16" /> Sair</button>
+                    </form>
+                </header>
+
+                <main class="bo-content">
+                    @Body
+                </main>
+
+                @if (isOwner)
+                {
+                    <nav class="bo-tabbar">
+                        @foreach (var item in OwnerNav)
+                        {
+                            <NavLink class="bo-tab" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" Size="20" /> @item.Short</NavLink>
+                        }
+                    </nav>
+                }
+                else if (isAdmin)
+                {
+                    <nav class="bo-tabbar">
+                        <NavLink class="bo-tab" href="/admin" Match="NavLinkMatch.Prefix"><Icon Name="store" Size="20" /> Lojas</NavLink>
+                    </nav>
+                }
+            </div>
+        </Authorized>
+        <NotAuthorized>
+            <main class="bo-content">@Body</main>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocorreu um erro inesperado.
     <a href="." class="reload">Recarregar</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private sealed record NavItem(string Href, string Label, string Short, string Icon, NavLinkMatch Match = NavLinkMatch.Prefix);
+
+    private static readonly NavItem[] OwnerNav =
+    [
+        new("/painel", "Início", "Início", "home", NavLinkMatch.All),
+        new("/painel/pedidos", "Pedidos", "Pedidos", "receipt"),
+        new("/painel/cardapio", "Cardápio", "Cardápio", "menu-book"),
+        new("/painel/mesas", "Mesas e QR codes", "Mesas", "hash"),
+        new("/painel/loja", "Configurações", "Loja", "store"),
+    ];
+
+    private static string Initials(string? name)
+    {
+        var parts = (name ?? "?").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => "?",
+            1 => parts[0][..1].ToUpperInvariant(),
+            _ => $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant(),
+        };
+    }
+}

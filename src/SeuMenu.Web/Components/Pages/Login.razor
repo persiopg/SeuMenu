@@ -7,11 +7,26 @@
 
 <PageTitle>Entrar - SeuMenu</PageTitle>
 
-<div class="login-wrap">
-    <div class="card shadow-sm login-card">
-        <div class="card-body p-4">
-            <h1 class="h4 mb-1 fw-bold">SeuMenu</h1>
-            <p class="text-muted mb-4">Acesse o painel da sua loja</p>
+<div class="auth">
+    <aside class="auth-side">
+        <a class="bo-brand" href="/"><span class="bo-brand-mark"><Icon Name="menu-book" Size="18" /></span> SeuMenu</a>
+        <div style="position:relative;z-index:1">
+            <h2>Seu cardápio digital, com pedidos prontos no WhatsApp.</h2>
+            <p>Delivery, retirada e pedidos pela mesa no mesmo lugar.</p>
+            <ul class="auth-points">
+                <li><Icon Name="check" /> Cardápio com fotos e a cara da sua marca</li>
+                <li><Icon Name="check" /> QR code por mesa para o salão</li>
+                <li><Icon Name="check" /> Estoque e pedidos no painel</li>
+            </ul>
+        </div>
+        <small class="text-secondary" style="position:relative;z-index:1">© SeuMenu</small>
+    </aside>
+
+    <main class="auth-main">
+        <div class="auth-card">
+            <a class="bo-brand d-lg-none px-0 mb-4" href="/"><span class="bo-brand-mark"><Icon Name="menu-book" Size="18" /></span> SeuMenu</a>
+            <h1 class="mb-1">Entrar</h1>
+            <p class="text-muted mb-4">Acesse o painel da sua loja.</p>
 
             @if (error is not null)
             {
@@ -22,22 +37,22 @@
                 <DataAnnotationsValidator />
                 <div class="mb-3">
                     <label class="form-label" for="email">E-mail</label>
-                    <InputText id="email" class="form-control" @bind-Value="Input.Email" autocomplete="username" />
+                    <InputText id="email" class="form-control form-control-lg fs-6" @bind-Value="Input.Email" autocomplete="username" placeholder="voce@sualoja.com" />
                     <ValidationMessage For="() => Input.Email" class="text-danger small" />
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="password">Senha</label>
-                    <InputText id="password" type="password" class="form-control" @bind-Value="Input.Password" autocomplete="current-password" />
+                    <InputText id="password" type="password" class="form-control form-control-lg fs-6" @bind-Value="Input.Password" autocomplete="current-password" />
                     <ValidationMessage For="() => Input.Password" class="text-danger small" />
                 </div>
-                <div class="form-check mb-3">
+                <div class="form-check mb-4">
                     <InputCheckbox id="remember" class="form-check-input" @bind-Value="Input.RememberMe" />
                     <label class="form-check-label" for="remember">Manter conectado</label>
                 </div>
-                <button type="submit" class="btn btn-dark w-100">Entrar</button>
+                <button type="submit" class="btn btn-primary btn-lg w-100 fs-6">Entrar</button>
             </EditForm>
         </div>
-    </div>
+    </main>
 </div>
 
 @code {

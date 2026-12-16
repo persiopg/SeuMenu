@@ -9,83 +9,89 @@
 
 <PageTitle>Cardápio - Painel</PageTitle>
 
-<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
-    <h1 class="h3 mb-0 me-auto">Cardápio</h1>
-    <div class="input-group" style="max-width:360px">
+<PageHeader Title="Cardápio" Subtitle="Organize categorias e produtos. Mudanças aparecem na hora para os clientes.">
+    <div class="input-group" style="max-width:340px">
         <input class="form-control" placeholder="Nova categoria (ex.: Lanches)" @bind="newCategory" @bind:event="oninput" @onkeydown="OnNewCategoryKey" />
-        <button class="btn btn-dark" @onclick="AddCategory" disabled="@string.IsNullOrWhiteSpace(newCategory)">Adicionar</button>
+        <button class="btn btn-primary" @onclick="AddCategory" disabled="@string.IsNullOrWhiteSpace(newCategory)"><Icon Name="plus" Size="16" /> Categoria</button>
     </div>
-</div>
+</PageHeader>
 
 <ErrorList Errors="errors" />
 
 @if (categories is null)
 {
-    <p>Carregando...</p>
+    <p class="text-muted">Carregando...</p>
 }
 else if (categories.Count == 0)
 {
-    <div class="alert alert-light border">Comece criando uma categoria (ex.: Lanches, Bebidas, Sobremesas).</div>
+    <div class="section-card empty-state">
+        <div class="icon-wrap"><Icon Name="menu-book" Size="26" /></div>
+        <strong>Seu cardápio está vazio</strong>
+        Comece criando uma categoria acima (ex.: Lanches, Bebidas, Sobremesas).
+    </div>
 }
 else
 {
     @foreach (var cat in categories)
     {
-        <div class="card mb-3">
-            <div class="card-header d-flex align-items-center gap-2 bg-white">
+        <div class="cat-card @(cat.IsActive ? "" : "inactive")">
+            <div class="cat-card-head">
                 @if (editingCategory == cat.Id)
                 {
                     <input class="form-control form-control-sm" style="max-width:260px" @bind="cat.Name" />
-                    <button class="btn btn-sm btn-dark" @onclick="() => SaveCategory(cat)">Salvar</button>
+                    <button class="btn btn-sm btn-primary" @onclick="() => SaveCategory(cat)">Salvar</button>
                 }
                 else
                 {
-                    <strong class="me-1">@cat.Name</strong>
-                    @if (!cat.IsActive) { <span class="badge text-bg-secondary">Oculta</span> }
-                    <button class="btn btn-sm btn-link p-0" @onclick="() => editingCategory = cat.Id">renomear</button>
+                    <span class="cat-card-title">@cat.Name</span>
+                    <span class="badge badge-soft">@cat.Products.Count @(cat.Products.Count == 1 ? "produto" : "produtos")</span>
+                    @if (!cat.IsActive) { <span class="badge badge-soft-muted"><Icon Name="eye-off" Size="12" /> Oculta</span> }
+                    <button class="btn btn-sm btn-icon btn-light" title="Renomear" @onclick="() => editingCategory = cat.Id"><Icon Name="edit" Size="14" /></button>
                 }
-                <div class="ms-auto d-flex gap-1">
-                    <button class="btn btn-sm btn-outline-secondary" title="Subir" @onclick="() => Move(cat, -1)">&uarr;</button>
-                    <button class="btn btn-sm btn-outline-secondary" title="Descer" @onclick="() => Move(cat, 1)">&darr;</button>
-                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleCategory(cat)">@(cat.IsActive ? "Ocultar" : "Mostrar")</button>
-                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteCategory(cat)">Excluir</button>
-                    <a class="btn btn-sm btn-dark" href="/painel/produtos/novo?categoria=@cat.Id">+ Produto</a>
+                <div class="ms-auto d-flex gap-1 align-items-center">
+                    <button class="btn btn-sm btn-icon btn-light" title="Subir" @onclick="() => Move(cat, -1)"><Icon Name="arrow-up" Size="14" /></button>
+                    <button class="btn btn-sm btn-icon btn-light" title="Descer" @onclick="() => Move(cat, 1)"><Icon Name="arrow-down" Size="14" /></button>
+                    <button class="btn btn-sm btn-icon btn-light" title="@(cat.IsActive ? "Ocultar do cardápio" : "Mostrar no cardápio")" @onclick="() => ToggleCategory(cat)"><Icon Name="@(cat.IsActive ? "eye" : "eye-off")" Size="14" /></button>
+                    <button class="btn btn-sm btn-icon btn-ghost-danger" title="Excluir categoria" @onclick="() => DeleteCategory(cat)"><Icon Name="trash" Size="14" /></button>
+                    <a class="btn btn-sm btn-outline-primary ms-1" href="/painel/produtos/novo?categoria=@cat.Id"><Icon Name="plus" Size="14" /> Produto</a>
                 </div>
             </div>
             @if (cat.Products.Count == 0)
             {
-                <div class="card-body text-muted small">Nenhum produto nesta categoria.</div>
+                <div class="p-3 small text-muted">Nenhum produto nesta categoria.</div>
             }
             else
             {
-                <ul class="list-group list-group-flush">
-                    @foreach (var p in cat.Products)
-                    {
-                        <li class="list-group-item d-flex align-items-center gap-3 flex-wrap">
+                @foreach (var p in cat.Products)
+                {
+                    <div class="prod-row @(p.IsActive ? "" : "inactive")">
+                        <a href="/painel/produtos/@p.Id" class="prod-main">
                             @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" class="thumb" alt="" /> }
-                            else { <div class="thumb thumb-empty"></div> }
-                            <div class="me-auto">
-                                <a href="/painel/produtos/@p.Id" class="fw-semibold text-dark">@p.Name</a>
-                                <div class="small text-muted">@Formatting.Money(p.Price)</div>
+                            else { <div class="thumb thumb-empty"><Icon Name="image" Size="18" /></div> }
+                            <div>
+                                <div class="prod-name">@p.Name</div>
+                                <div class="prod-price">@Formatting.Money(p.Price)
+                                    @if (p.StockQuantity == 0) { <span class="badge badge-soft-warning ms-1">Esgotado</span> }
+                                    @if (!p.IsActive) { <span class="badge badge-soft-muted ms-1">Oculto</span> }
+                                </div>
                             </div>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="small text-muted">Estoque</span>
-                                <input type="number" min="0" class="form-control form-control-sm" style="width:90px"
-                                       placeholder="∞" value="@p.StockQuantity"
-                                       @onchange="e => SetStock(p, e.Value?.ToString())" />
-                                @if (p.StockQuantity == 0) { <span class="badge text-bg-warning">Esgotado</span> }
-                            </div>
+                        </a>
+                        <div class="prod-tools">
+                            <label class="small text-muted mb-0" for="stock-@p.Id">Estoque</label>
+                            <input id="stock-@p.Id" type="number" min="0" class="form-control form-control-sm stock-input"
+                                   placeholder="∞" value="@p.StockQuantity"
+                                   @onchange="e => SetStock(p, e.Value?.ToString())" />
                             <div class="form-check form-switch mb-0" title="Visível no cardápio">
-                                <input type="checkbox" class="form-check-input" checked="@p.IsActive" @onchange="e => ToggleProduct(p, (bool)e.Value!)" />
+                                <input type="checkbox" class="form-check-input" checked="@p.IsActive" @onchange="e => ToggleProduct(p, (bool)e.Value!)" aria-label="Visível no cardápio" />
                             </div>
-                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteProduct(p)">Excluir</button>
-                        </li>
-                    }
-                </ul>
+                            <button class="btn btn-sm btn-icon btn-ghost-danger" title="Excluir produto" @onclick="() => DeleteProduct(p)"><Icon Name="trash" Size="14" /></button>
+                        </div>
+                    </div>
+                }
             }
         </div>
     }
-    <p class="small text-muted">Estoque vazio (∞) = sem controle. Com número, cada pedido desconta e o produto aparece como esgotado ao chegar em 0.</p>
+    <p class="small text-muted"><strong>Estoque:</strong> vazio (∞) = sem controle. Com número, cada pedido desconta e o produto aparece como esgotado ao chegar em 0. <strong>Chave:</strong> mostra ou esconde o produto no cardápio.</p>
 }
 
 @code {
