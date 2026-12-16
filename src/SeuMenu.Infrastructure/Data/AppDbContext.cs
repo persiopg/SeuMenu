@@ -1,0 +1,120 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using SeuMenu.Domain;
+
+namespace SeuMenu.Infrastructure.Data;
+
+public class ApplicationUser : IdentityUser
+{
+    public string FullName { get; set; } = "";
+    /// <summary>Loja do usuário lojista. Null para o SuperAdmin.</summary>
+    public Guid? StoreId { get; set; }
+    public Store? Store { get; set; }
+}
+
+public static class Roles
+{
+    public const string SuperAdmin = "SuperAdmin";
+    public const string StoreOwner = "Lojista";
+}
+
+public static class AppClaims
+{
+    public const string StoreId = "store_id";
+}
+
+public class AppDbContext(DbContextOptions<AppDbContext> options)
+    : IdentityDbContext<ApplicationUser>(options)
+{
+    public DbSet<Store> Stores => Set<Store>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductAddon> ProductAddons => Set<ProductAddon>();
+    public DbSet<ProductIngredient> ProductIngredients => Set<ProductIngredient>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<decimal>().HavePrecision(10, 2);
+    }
+
+    protected override void OnModelCreating(ModelBuilder b)
+    {
+        base.OnModelCreating(b);
+
+        b.Entity<ApplicationUser>(e =>
+        {
+            e.Property(u => u.FullName).HasMaxLength(120);
+            e.HasOne(u => u.Store).WithMany().HasForeignKey(u => u.StoreId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Store>(e =>
+        {
+            e.HasIndex(s => s.Slug).IsUnique();
+            e.Property(s => s.Slug).HasMaxLength(40);
+            e.Property(s => s.Name).HasMaxLength(120);
+            e.Property(s => s.Description).HasMaxLength(500);
+            e.Property(s => s.PrimaryColor).HasMaxLength(9);
+            e.Property(s => s.SecondaryColor).HasMaxLength(9);
+            e.Property(s => s.WhatsAppNumber).HasMaxLength(20);
+            e.Property(s => s.Address).HasMaxLength(250);
+            e.Property(s => s.OpeningHours).HasMaxLength(250);
+            e.Property(s => s.PixKey).HasMaxLength(120);
+            e.Property(s => s.LogoPath).HasMaxLength(300);
+            e.Property(s => s.Version).IsConcurrencyToken();
+            e.HasMany(s => s.Categories).WithOne().HasForeignKey(c => c.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Category>(e =>
+        {
+            e.Property(c => c.Name).HasMaxLength(80);
+            e.HasIndex(c => new { c.StoreId, c.SortOrder });
+            e.HasMany(c => c.Products).WithOne(p => p.Category).HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<Product>(e =>
+        {
+            e.Property(p => p.Name).HasMaxLength(120);
+            e.Property(p => p.Description).HasMaxLength(1000);
+            e.Property(p => p.ImagePath).HasMaxLength(300);
+            e.Property(p => p.StockQuantity).IsConcurrencyToken();
+            e.HasIndex(p => p.StoreId);
+            e.HasOne<Store>().WithMany().HasForeignKey(p => p.StoreId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(p => p.Addons).WithOne().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(p => p.Ingredients).WithOne().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ProductAddon>().Property(a => a.Name).HasMaxLength(80);
+        b.Entity<ProductIngredient>().Property(i => i.Name).HasMaxLength(80);
+
+        b.Entity<Order>(e =>
+        {
+            e.HasIndex(o => new { o.StoreId, o.Number }).IsUnique();
+            e.HasIndex(o => new { o.StoreId, o.CreatedAt });
+            e.HasOne<Store>().WithMany().HasForeignKey(o => o.StoreId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(o => o.CustomerName).HasMaxLength(120);
+            e.Property(o => o.CustomerPhone).HasMaxLength(30);
+            e.Property(o => o.Notes).HasMaxLength(500);
+            e.OwnsOne(o => o.Address, a =>
+            {
+                a.Property(x => x.Street).HasMaxLength(200);
+                a.Property(x => x.Number).HasMaxLength(20);
+                a.Property(x => x.Complement).HasMaxLength(100);
+                a.Property(x => x.Neighborhood).HasMaxLength(100);
+                a.Property(x => x.Reference).HasMaxLength(200);
+            });
+            e.HasMany(o => o.Items).WithOne().HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<OrderItem>(e =>
+        {
+            e.Property(i => i.ProductName).HasMaxLength(120);
+            e.Property(i => i.Notes).HasMaxLength(300);
+            e.HasMany(i => i.Addons).WithOne().HasForeignKey(a => a.OrderItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<OrderItemAddon>().Property(a => a.Name).HasMaxLength(80);
+    }
+}

@@ -1,0 +1,106 @@
+@page "/painel/loja"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject StoreService Stores
+
+<PageTitle>Minha loja - Painel</PageTitle>
+
+<h1 class="h3 mb-4">Minha loja</h1>
+
+@if (store is not null)
+{
+    <ErrorList Errors="errors" />
+    @if (saved) { <div class="alert alert-success py-2">Configurações salvas.</div> }
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="card card-body">
+                <h2 class="h6 mb-3">Funcionamento</h2>
+                <div class="form-check form-switch mb-3">
+                    <input id="open" type="checkbox" class="form-check-input" @bind="store.IsOpen" />
+                    <label for="open" class="form-check-label fw-semibold">Loja aberta para pedidos</label>
+                </div>
+                <label class="form-label">Horário de funcionamento</label>
+                <input class="form-control mb-3" @bind="store.OpeningHours" placeholder="Ter a Dom, 18h às 23h" />
+                <label class="form-label">Descrição curta</label>
+                <input class="form-control mb-3" @bind="store.Description" />
+                <label class="form-label">Endereço da loja (para retirada)</label>
+                <input class="form-control mb-3" @bind="store.Address" />
+                <label class="form-label">WhatsApp que recebe os pedidos</label>
+                <input class="form-control" @bind="store.WhatsAppNumber" placeholder="5511999999999" inputmode="numeric" />
+                <div class="form-text">Com DDI 55 + DDD + número, só dígitos.</div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card card-body mb-4">
+                <h2 class="h6 mb-3">Entrega</h2>
+                <div class="d-flex gap-4 mb-3">
+                    <div class="form-check">
+                        <input id="delivery" type="checkbox" class="form-check-input" @bind="store.AcceptsDelivery" />
+                        <label for="delivery" class="form-check-label">Faz entrega</label>
+                    </div>
+                    <div class="form-check">
+                        <input id="pickup" type="checkbox" class="form-check-input" @bind="store.AcceptsPickup" />
+                        <label for="pickup" class="form-check-label">Retirada no local</label>
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label class="form-label">Taxa de entrega (R$)</label>
+                        <input type="number" step="0.01" min="0" class="form-control" @bind="store.DeliveryFee" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label">Pedido mínimo (R$)</label>
+                        <input type="number" step="0.01" min="0" class="form-control" @bind="store.MinimumOrder" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="card card-body">
+                <h2 class="h6 mb-3">Formas de pagamento</h2>
+                @foreach (var method in AllMethods)
+                {
+                    <div class="form-check">
+                        <input id="pm-@method" type="checkbox" class="form-check-input"
+                               checked="@store.PaymentMethods.HasFlag(method)"
+                               @onchange="e => TogglePayment(method, (bool)e.Value!)" />
+                        <label for="pm-@method" class="form-check-label">@Formatting.PaymentLabel(method)</label>
+                    </div>
+                }
+                <label class="form-label mt-3">Chave Pix (opcional, aparece para o cliente)</label>
+                <input class="form-control" @bind="store.PixKey" />
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-4">
+        <button class="btn btn-dark" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+    </div>
+    <p class="small text-muted mt-3">Nome, endereço do cardápio, logo e cores são definidos pelo suporte SeuMenu.</p>
+}
+
+@code {
+    private static readonly PaymentMethods[] AllMethods = Formatting.Split((PaymentMethods)31).ToArray();
+
+    private Store? store;
+    private bool busy;
+    private bool saved;
+    private IReadOnlyList<string>? errors;
+
+    protected override async Task OnStoreInitializedAsync() => store = await Stores.GetAsync(StoreId);
+
+    private void TogglePayment(PaymentMethods method, bool on) =>
+        store!.PaymentMethods = on ? store.PaymentMethods | method : store.PaymentMethods & ~method;
+
+    private async Task SaveAsync()
+    {
+        busy = true; saved = false;
+        var result = await Stores.SaveSettingsAsync(StoreId, store!);
+        busy = false;
+        errors = result.Errors;
+        saved = result.Succeeded;
+    }
+}

@@ -1,0 +1,126 @@
+@page "/painel/pedidos"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject OrderService OrderSvc
+@implements IDisposable
+
+<PageTitle>Pedidos - Painel</PageTitle>
+
+<div class="d-flex align-items-center mb-3">
+    <h1 class="h3 mb-0 me-auto">Pedidos</h1>
+    <button class="btn btn-outline-dark btn-sm" @onclick="Reload">Atualizar</button>
+</div>
+<p class="small text-muted">Os pedidos chegam no seu WhatsApp. Aqui fica o histórico; a lista atualiza sozinha a cada 30 segundos.</p>
+
+<ErrorList Errors="errors" />
+
+@if (orders is null)
+{
+    <p>Carregando...</p>
+}
+else if (orders.Count == 0)
+{
+    <div class="alert alert-light border">Nenhum pedido ainda.</div>
+}
+else
+{
+    @foreach (var o in orders)
+    {
+        <div class="card mb-2 @(o.Status == OrderStatus.Canceled ? "opacity-50" : "")">
+            <div class="card-body py-2">
+                <div class="d-flex align-items-center gap-3 flex-wrap" role="button" @onclick="() => Toggle(o.Id)">
+                    <strong>#@o.Number</strong>
+                    <span class="text-muted small">@ToLocal(o.CreatedAt).ToString("dd/MM HH:mm")</span>
+                    <span>@o.CustomerName</span>
+                    <span class="badge text-bg-light border">@(o.Fulfillment == FulfillmentType.Delivery ? "Entrega" : "Retirada")</span>
+                    <span class="badge text-bg-light border">@Formatting.PaymentLabel(o.PaymentMethod)</span>
+                    <strong class="ms-auto">@Formatting.Money(o.Total)</strong>
+                    <span class="badge @StatusClass(o.Status)">@StatusLabel(o.Status)</span>
+                </div>
+                @if (expanded.Contains(o.Id))
+                {
+                    <hr class="my-2" />
+                    <ul class="list-unstyled small mb-2">
+                        @foreach (var i in o.Items)
+                        {
+                            <li>
+                                <strong>@i.Quantity x @i.ProductName</strong> - @Formatting.Money(i.LineTotal)
+                                @foreach (var a in i.Addons) { <div class="ms-3">+ @a.Quantity x @a.Name</div> }
+                                @foreach (var r in i.RemovedIngredients) { <div class="ms-3">- sem @r</div> }
+                                @if (!string.IsNullOrEmpty(i.Notes)) { <div class="ms-3 fst-italic">Obs.: @i.Notes</div> }
+                            </li>
+                        }
+                    </ul>
+                    <div class="small">
+                        <div>Telefone: @o.CustomerPhone</div>
+                        @if (o.Address is not null) { <div>Endereço: @o.Address</div> }
+                        @if (o.ChangeFor is not null) { <div>Troco para: @Formatting.Money(o.ChangeFor.Value)</div> }
+                        @if (!string.IsNullOrEmpty(o.Notes)) { <div>Obs.: @o.Notes</div> }
+                    </div>
+                    <div class="d-flex gap-2 mt-2">
+                        @foreach (var s in Enum.GetValues<OrderStatus>().Where(s => s != o.Status))
+                        {
+                            <button class="btn btn-sm btn-outline-dark" @onclick="() => SetStatus(o, s)">@StatusLabel(s)</button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private static readonly TimeZoneInfo Tz = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    private List<Order>? orders;
+    private readonly HashSet<Guid> expanded = [];
+    private IReadOnlyList<string>? errors;
+    private Timer? timer;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        await Reload();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && RendererInfo.IsInteractive)
+            timer = new Timer(_ => InvokeAsync(async () => { await Reload(); StateHasChanged(); }), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+    }
+
+    private async Task Reload() => orders = await OrderSvc.ListAsync(StoreId);
+
+    private void Toggle(Guid id)
+    {
+        if (!expanded.Remove(id)) expanded.Add(id);
+    }
+
+    private async Task SetStatus(Order o, OrderStatus status)
+    {
+        errors = (await OrderSvc.SetStatusAsync(StoreId, o.Id, status)).Errors;
+        await Reload();
+    }
+
+    private static DateTimeOffset ToLocal(DateTimeOffset d) => TimeZoneInfo.ConvertTime(d, Tz);
+
+    private static string StatusLabel(OrderStatus s) => s switch
+    {
+        OrderStatus.Sent => "Recebido",
+        OrderStatus.Confirmed => "Confirmado",
+        OrderStatus.Completed => "Concluído",
+        OrderStatus.Canceled => "Cancelado",
+        _ => s.ToString(),
+    };
+
+    private static string StatusClass(OrderStatus s) => s switch
+    {
+        OrderStatus.Sent => "text-bg-warning",
+        OrderStatus.Confirmed => "text-bg-primary",
+        OrderStatus.Completed => "text-bg-success",
+        _ => "text-bg-secondary",
+    };
+
+    public void Dispose() => timer?.Dispose();
+}

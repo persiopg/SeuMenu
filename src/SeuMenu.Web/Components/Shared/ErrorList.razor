@@ -1,0 +1,22 @@
+@if (Errors is { Count: > 0 })
+{
+    <div class="alert alert-danger py-2">
+        @if (Errors.Count == 1)
+        {
+            @Errors[0]
+        }
+        else
+        {
+            <ul class="mb-0 ps-3">
+                @foreach (var e in Errors)
+                {
+                    <li>@e</li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<string>? Errors { get; set; }
+}

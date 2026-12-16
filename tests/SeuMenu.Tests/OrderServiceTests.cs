@@ -1,0 +1,153 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using SeuMenu.Domain;
+using SeuMenu.Infrastructure.Data;
+using SeuMenu.Infrastructure.Services;
+
+namespace SeuMenu.Tests;
+
+public class OrderServiceTests
+{
+    private readonly PooledDbContextFactory<AppDbContext> factory;
+    private readonly OrderService service;
+    private readonly Store store;
+    private readonly Product burger;
+    private readonly Product soda;
+    private readonly ProductAddon bacon;
+    private readonly ProductIngredient onion;
+
+    public OrderServiceTests()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+        factory = new PooledDbContextFactory<AppDbContext>(options);
+        service = new OrderService(factory);
+
+        store = new Store { Slug = "loja", Name = "Loja", WhatsAppNumber = "5511999999999", DeliveryFee = 5m, MinimumOrder = 10m };
+        var cat = new Category { StoreId = store.Id, Name = "Lanches" };
+        bacon = new ProductAddon { Name = "Bacon", Price = 4m, MaxQuantity = 2 };
+        onion = new ProductIngredient { Name = "Cebola" };
+        burger = new Product { StoreId = store.Id, CategoryId = cat.Id, Name = "X-Burger", Price = 20m, Addons = [bacon], Ingredients = [onion] };
+        soda = new Product { StoreId = store.Id, CategoryId = cat.Id, Name = "Refri", Price = 6m, StockQuantity = 3 };
+
+        using var db = factory.CreateDbContext();
+        db.Stores.Add(store);
+        db.Categories.Add(cat);
+        db.Products.AddRange(burger, soda);
+        db.SaveChanges();
+    }
+
+    private PlaceOrderRequest Request(params CartLine[] lines) => new()
+    {
+        CustomerName = "Ana",
+        CustomerPhone = "11988887777",
+        Fulfillment = FulfillmentType.Delivery,
+        Address = new DeliveryAddress { Street = "Rua A", Number = "1", Neighborhood = "Centro" },
+        PaymentMethod = PaymentMethods.Pix,
+        Items = lines.ToList(),
+    };
+
+    [Fact]
+    public async Task Prices_come_from_database_and_message_is_built()
+    {
+        var line = new CartLine
+        {
+            ProductId = burger.Id, Quantity = 2,
+            Addons = { [bacon.Id] = 2 },
+            RemovedIngredientIds = [onion.Id],
+        };
+
+        var result = await service.PlaceOrderAsync("loja", Request(line));
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        var order = result.Value!.Order;
+        Assert.Equal(1, order.Number);
+        Assert.Equal(56m, order.Subtotal); // (20 + 2x4) x 2
+        Assert.Equal(61m, order.Total);
+        Assert.Equal(["Cebola"], order.Items[0].RemovedIngredients);
+        Assert.StartsWith("https://wa.me/5511999999999?text=", result.Value.WhatsAppUrl);
+    }
+
+    [Fact]
+    public async Task Order_numbers_increase_per_store()
+    {
+        await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id }));
+        var second = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id }));
+        Assert.Equal(2, second.Value!.Order.Number);
+    }
+
+    [Fact]
+    public async Task Stock_is_decremented_and_overselling_is_rejected()
+    {
+        var ok = await service.PlaceOrderAsync("loja", Request(
+            new CartLine { ProductId = soda.Id, Quantity = 1 },
+            new CartLine { ProductId = soda.Id, Quantity = 1 },
+            new CartLine { ProductId = burger.Id }));
+        Assert.True(ok.Succeeded, string.Join("; ", ok.Errors));
+
+        await using (var db = factory.CreateDbContext())
+            Assert.Equal(1, (await db.Products.FindAsync(soda.Id))!.StockQuantity);
+
+        var tooMany = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = soda.Id, Quantity = 2 }));
+        Assert.False(tooMany.Succeeded);
+        Assert.Contains(tooMany.Errors, e => e.Contains("Só temos 1"));
+    }
+
+    [Fact]
+    public async Task Canceling_restores_stock()
+    {
+        var placed = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = soda.Id, Quantity = 2 }));
+        var result = await service.SetStatusAsync(store.Id, placed.Value!.Order.Id, OrderStatus.Canceled);
+        Assert.True(result.Succeeded);
+
+        await using var db = factory.CreateDbContext();
+        Assert.Equal(3, (await db.Products.FindAsync(soda.Id))!.StockQuantity);
+    }
+
+    [Fact]
+    public async Task Addon_above_max_is_rejected()
+    {
+        var result = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id, Addons = { [bacon.Id] = 3 } }));
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task Product_from_another_store_is_rejected()
+    {
+        var result = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = Guid.NewGuid() }));
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task Closed_store_minimum_order_and_payment_are_enforced()
+    {
+        var belowMinimum = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = soda.Id }));
+        Assert.Contains(belowMinimum.Errors, e => e.Contains("Pedido mínimo"));
+
+        var badPayment = Request(new CartLine { ProductId = burger.Id });
+        badPayment.PaymentMethod = PaymentMethods.MealVoucher;
+        Assert.False((await service.PlaceOrderAsync("loja", badPayment)).Succeeded);
+
+        await using (var db = factory.CreateDbContext())
+        {
+            (await db.Stores.FindAsync(store.Id))!.IsOpen = false;
+            await db.SaveChangesAsync();
+        }
+        var closed = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id }));
+        Assert.Contains(closed.Errors, e => e.Contains("fechada"));
+    }
+
+    [Fact]
+    public async Task Delivery_requires_address()
+    {
+        var req = Request(new CartLine { ProductId = burger.Id });
+        req.Address = new DeliveryAddress();
+        Assert.False((await service.PlaceOrderAsync("loja", req)).Succeeded);
+
+        req.Fulfillment = FulfillmentType.Pickup;
+        Assert.True((await service.PlaceOrderAsync("loja", req)).Succeeded);
+    }
+}

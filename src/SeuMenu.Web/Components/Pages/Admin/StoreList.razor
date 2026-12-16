@@ -1,0 +1,54 @@
+@page "/admin"
+@attribute [Authorize(Roles = Roles.SuperAdmin)]
+@layout BackofficeLayout
+@inject StoreService Stores
+
+<PageTitle>Lojas - SeuMenu Admin</PageTitle>
+
+<div class="d-flex align-items-center mb-3">
+    <h1 class="h3 mb-0 me-auto">Lojas</h1>
+    <a href="/admin/lojas/nova" class="btn btn-dark">+ Nova loja</a>
+</div>
+
+@if (stores is null)
+{
+    <p>Carregando...</p>
+}
+else if (stores.Count == 0)
+{
+    <div class="alert alert-light border">Nenhuma loja cadastrada ainda.</div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table align-middle bg-white border">
+            <thead class="table-light">
+                <tr><th>Loja</th><th>Endereço</th><th>WhatsApp</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var s in stores)
+                {
+                    <tr>
+                        <td>
+                            <span class="swatch" style="background:@s.PrimaryColor"></span>
+                            <strong>@s.Name</strong>
+                        </td>
+                        <td><a href="/@s.Slug" target="_blank">/@s.Slug</a></td>
+                        <td>@s.WhatsAppNumber</td>
+                        <td>
+                            @if (s.IsActive) { <span class="badge text-bg-success">Ativa</span> }
+                            else { <span class="badge text-bg-secondary">Inativa</span> }
+                        </td>
+                        <td class="text-end"><a href="/admin/lojas/@s.Id" class="btn btn-sm btn-outline-dark">Gerenciar</a></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<Store>? stores;
+
+    protected override async Task OnInitializedAsync() => stores = await Stores.ListAsync();
+}

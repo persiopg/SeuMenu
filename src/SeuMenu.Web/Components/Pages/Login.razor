@@ -1,0 +1,89 @@
+@page "/login"
+@using System.ComponentModel.DataAnnotations
+@inject SignInManager<ApplicationUser> SignIn
+@inject UserManager<ApplicationUser> Users
+@inject NavigationManager Nav
+@using Microsoft.AspNetCore.Identity
+
+<PageTitle>Entrar - SeuMenu</PageTitle>
+
+<div class="login-wrap">
+    <div class="card shadow-sm login-card">
+        <div class="card-body p-4">
+            <h1 class="h4 mb-1 fw-bold">SeuMenu</h1>
+            <p class="text-muted mb-4">Acesse o painel da sua loja</p>
+
+            @if (error is not null)
+            {
+                <div class="alert alert-danger py-2">@error</div>
+            }
+
+            <EditForm Model="Input" method="post" OnValidSubmit="LoginAsync" FormName="login">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label" for="email">E-mail</label>
+                    <InputText id="email" class="form-control" @bind-Value="Input.Email" autocomplete="username" />
+                    <ValidationMessage For="() => Input.Email" class="text-danger small" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="password">Senha</label>
+                    <InputText id="password" type="password" class="form-control" @bind-Value="Input.Password" autocomplete="current-password" />
+                    <ValidationMessage For="() => Input.Password" class="text-danger small" />
+                </div>
+                <div class="form-check mb-3">
+                    <InputCheckbox id="remember" class="form-check-input" @bind-Value="Input.RememberMe" />
+                    <label class="form-check-label" for="remember">Manter conectado</label>
+                </div>
+                <button type="submit" class="btn btn-dark w-100">Entrar</button>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        // Já logado (ex.: lojista tentando abrir /admin): manda para a área certa.
+        var user = (await AuthState!).User;
+        if (user.Identity?.IsAuthenticated == true && HttpMethods.IsGet(HttpContext!.Request.Method))
+            Nav.NavigateTo(HomeFor(user));
+    }
+
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    private async Task LoginAsync()
+    {
+        Input ??= new();
+        var result = await SignIn.PasswordSignInAsync(Input.Email.Trim(), Input.Password, Input.RememberMe, lockoutOnFailure: true);
+        if (result.IsLockedOut) { error = "Acesso bloqueado. Fale com o suporte."; return; }
+        if (!result.Succeeded) { error = "E-mail ou senha inválidos."; return; }
+
+        var appUser = await Users.FindByEmailAsync(Input.Email.Trim());
+        var isAdmin = appUser is not null && await Users.IsInRoleAsync(appUser, Roles.SuperAdmin);
+        var home = isAdmin ? "/admin" : "/painel";
+
+        // Só aceita returnUrl local e da área correta.
+        var target = ReturnUrl is { Length: > 1 } r && r.StartsWith('/') && !r.StartsWith("//") && r.StartsWith(home) ? r : home;
+        Nav.NavigateTo(target);
+    }
+
+    private static string HomeFor(ClaimsPrincipal user) => user.IsInRole(Roles.SuperAdmin) ? "/admin" : "/painel";
+
+    private sealed class LoginInput
+    {
+        [Required(ErrorMessage = "Informe o e-mail."), EmailAddress(ErrorMessage = "E-mail inválido.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe a senha.")]
+        public string Password { get; set; } = "";
+
+        public bool RememberMe { get; set; } = true;
+    }
+}

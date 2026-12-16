@@ -1,0 +1,160 @@
+@page "/painel/cardapio"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject CatalogService Catalog
+@inject IImageStorage Images
+@inject IJSRuntime JS
+
+<PageTitle>Cardápio - Painel</PageTitle>
+
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+    <h1 class="h3 mb-0 me-auto">Cardápio</h1>
+    <div class="input-group" style="max-width:360px">
+        <input class="form-control" placeholder="Nova categoria (ex.: Lanches)" @bind="newCategory" @bind:event="oninput" @onkeydown="OnNewCategoryKey" />
+        <button class="btn btn-dark" @onclick="AddCategory" disabled="@string.IsNullOrWhiteSpace(newCategory)">Adicionar</button>
+    </div>
+</div>
+
+<ErrorList Errors="errors" />
+
+@if (categories is null)
+{
+    <p>Carregando...</p>
+}
+else if (categories.Count == 0)
+{
+    <div class="alert alert-light border">Comece criando uma categoria (ex.: Lanches, Bebidas, Sobremesas).</div>
+}
+else
+{
+    @foreach (var cat in categories)
+    {
+        <div class="card mb-3">
+            <div class="card-header d-flex align-items-center gap-2 bg-white">
+                @if (editingCategory == cat.Id)
+                {
+                    <input class="form-control form-control-sm" style="max-width:260px" @bind="cat.Name" />
+                    <button class="btn btn-sm btn-dark" @onclick="() => SaveCategory(cat)">Salvar</button>
+                }
+                else
+                {
+                    <strong class="me-1">@cat.Name</strong>
+                    @if (!cat.IsActive) { <span class="badge text-bg-secondary">Oculta</span> }
+                    <button class="btn btn-sm btn-link p-0" @onclick="() => editingCategory = cat.Id">renomear</button>
+                }
+                <div class="ms-auto d-flex gap-1">
+                    <button class="btn btn-sm btn-outline-secondary" title="Subir" @onclick="() => Move(cat, -1)">&uarr;</button>
+                    <button class="btn btn-sm btn-outline-secondary" title="Descer" @onclick="() => Move(cat, 1)">&darr;</button>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleCategory(cat)">@(cat.IsActive ? "Ocultar" : "Mostrar")</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteCategory(cat)">Excluir</button>
+                    <a class="btn btn-sm btn-dark" href="/painel/produtos/novo?categoria=@cat.Id">+ Produto</a>
+                </div>
+            </div>
+            @if (cat.Products.Count == 0)
+            {
+                <div class="card-body text-muted small">Nenhum produto nesta categoria.</div>
+            }
+            else
+            {
+                <ul class="list-group list-group-flush">
+                    @foreach (var p in cat.Products)
+                    {
+                        <li class="list-group-item d-flex align-items-center gap-3 flex-wrap">
+                            @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" class="thumb" alt="" /> }
+                            else { <div class="thumb thumb-empty"></div> }
+                            <div class="me-auto">
+                                <a href="/painel/produtos/@p.Id" class="fw-semibold text-dark">@p.Name</a>
+                                <div class="small text-muted">@Formatting.Money(p.Price)</div>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="small text-muted">Estoque</span>
+                                <input type="number" min="0" class="form-control form-control-sm" style="width:90px"
+                                       placeholder="∞" value="@p.StockQuantity"
+                                       @onchange="e => SetStock(p, e.Value?.ToString())" />
+                                @if (p.StockQuantity == 0) { <span class="badge text-bg-warning">Esgotado</span> }
+                            </div>
+                            <div class="form-check form-switch mb-0" title="Visível no cardápio">
+                                <input type="checkbox" class="form-check-input" checked="@p.IsActive" @onchange="e => ToggleProduct(p, (bool)e.Value!)" />
+                            </div>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteProduct(p)">Excluir</button>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+    <p class="small text-muted">Estoque vazio (∞) = sem controle. Com número, cada pedido desconta e o produto aparece como esgotado ao chegar em 0.</p>
+}
+
+@code {
+    private List<Category>? categories;
+    private string? newCategory;
+    private Guid? editingCategory;
+    private IReadOnlyList<string>? errors;
+
+    protected override async Task OnStoreInitializedAsync() => await Reload();
+
+    private async Task Reload() => categories = await Catalog.GetCategoriesWithProductsAsync(StoreId);
+
+    private async Task OnNewCategoryKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await AddCategory();
+    }
+
+    private async Task AddCategory()
+    {
+        if (string.IsNullOrWhiteSpace(newCategory)) return;
+        var result = await Catalog.SaveCategoryAsync(StoreId, new Category { Name = newCategory });
+        errors = result.Errors;
+        if (result.Succeeded) { newCategory = null; await Reload(); }
+    }
+
+    private async Task SaveCategory(Category cat)
+    {
+        var result = await Catalog.SaveCategoryAsync(StoreId, cat);
+        errors = result.Errors;
+        if (result.Succeeded) editingCategory = null;
+    }
+
+    private async Task ToggleCategory(Category cat)
+    {
+        cat.IsActive = !cat.IsActive;
+        errors = (await Catalog.SaveCategoryAsync(StoreId, cat)).Errors;
+    }
+
+    private async Task Move(Category cat, int direction)
+    {
+        await Catalog.MoveCategoryAsync(StoreId, cat.Id, direction);
+        await Reload();
+    }
+
+    private async Task DeleteCategory(Category cat)
+    {
+        if (!await JS.ConfirmAsync($"Excluir a categoria {cat.Name}?")) return;
+        errors = (await Catalog.DeleteCategoryAsync(StoreId, cat.Id)).Errors;
+        await Reload();
+    }
+
+    private async Task SetStock(Product p, string? value)
+    {
+        int? stock = int.TryParse(value, out var n) ? Math.Max(0, n) : null;
+        await Catalog.SetStockAsync(StoreId, p.Id, stock);
+        p.StockQuantity = stock;
+    }
+
+    private async Task ToggleProduct(Product p, bool active)
+    {
+        await Catalog.SetProductActiveAsync(StoreId, p.Id, active);
+        p.IsActive = active;
+    }
+
+    private async Task DeleteProduct(Product p)
+    {
+        if (!await JS.ConfirmAsync($"Excluir {p.Name}?")) return;
+        var image = await Catalog.DeleteProductAsync(StoreId, p.Id);
+        Images.Delete(image);
+        await Reload();
+    }
+}

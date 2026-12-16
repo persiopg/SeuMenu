@@ -1,0 +1,243 @@
+@page "/admin/lojas/nova"
+@page "/admin/lojas/{Id:guid}"
+@attribute [Authorize(Roles = Roles.SuperAdmin)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inject StoreService Stores
+@inject UserAdminService UserAdmin
+@inject IImageStorage Images
+@inject ImageStorageOptions StorageOptions
+@inject NavigationManager Nav
+
+<PageTitle>@(isNew ? "Nova loja" : store?.Name) - SeuMenu Admin</PageTitle>
+
+<a href="/admin" class="small text-decoration-none">&larr; Lojas</a>
+<h1 class="h3 mt-2 mb-4">@(isNew ? "Nova loja" : store?.Name)</h1>
+
+@if (store is null)
+{
+    <p>Carregando...</p>
+}
+else
+{
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Dados e identidade visual</h2>
+                    <ErrorList Errors="errors" />
+                    @if (saved) { <div class="alert alert-success py-2">Loja salva.</div> }
+
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <label class="form-label">Nome da loja</label>
+                            <input class="form-control" @bind="store.Name" @bind:after="SuggestSlug" />
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label">Endereço do cardápio</label>
+                            <div class="input-group">
+                                <span class="input-group-text">/</span>
+                                <input class="form-control" @bind="store.Slug" @oninput="() => slugTouched = true" />
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Descrição curta</label>
+                            <input class="form-control" @bind="store.Description" maxlength="500" placeholder="Ex.: Hambúrgueres artesanais na brasa" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">WhatsApp da loja (com DDI e DDD)</label>
+                            <input class="form-control" @bind="store.WhatsAppNumber" placeholder="5511999999999" inputmode="numeric" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Cor principal</label>
+                            <input type="color" class="form-control form-control-color w-100" @bind="store.PrimaryColor" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Cor secundária</label>
+                            <input type="color" class="form-control form-control-color w-100" @bind="store.SecondaryColor" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Logo</label>
+                            <div class="d-flex align-items-center gap-3">
+                                @if (!string.IsNullOrEmpty(store.LogoPath))
+                                {
+                                    <img src="@store.LogoPath" class="logo-preview" alt="Logo" />
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => store.LogoPath = null">Remover</button>
+                                }
+                                <InputFile OnChange="UploadLogo" accept=".jpg,.jpeg,.png,.webp" class="form-control" />
+                            </div>
+                            @if (uploadError is not null) { <div class="text-danger small mt-1">@uploadError</div> }
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input id="active" type="checkbox" class="form-check-input" @bind="store.IsActive" />
+                                <label for="active" class="form-check-label">Loja ativa (cardápio visível)</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="brand-preview mt-4" style="--brand:@store.PrimaryColor;--brand-2:@store.SecondaryColor">
+                        <div class="brand-preview-header">
+                            @if (!string.IsNullOrEmpty(store.LogoPath)) { <img src="@store.LogoPath" alt="" /> }
+                            <strong>@(string.IsNullOrWhiteSpace(store.Name) ? "Nome da loja" : store.Name)</strong>
+                        </div>
+                        <button class="btn-brand" disabled>Adicionar ao carrinho</button>
+                    </div>
+
+                    <div class="mt-4 d-flex gap-2">
+                        <button class="btn btn-dark" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+                        @if (!isNew) { <a class="btn btn-outline-secondary" href="/@store.Slug" target="_blank">Ver cardápio</a> }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card">
+                <div class="card-body">
+                    <h2 class="h5 mb-3">Acessos do lojista</h2>
+                    @if (isNew)
+                    {
+                        <p class="text-muted small mb-0">Salve a loja para criar os acessos.</p>
+                    }
+                    else
+                    {
+                        <ErrorList Errors="userErrors" />
+                        @if (userMessage is not null) { <div class="alert alert-success py-2">@userMessage</div> }
+
+                        @foreach (var u in users)
+                        {
+                            <div class="border rounded p-2 mb-2">
+                                <div class="d-flex align-items-center">
+                                    <div class="me-auto">
+                                        <div class="fw-semibold">@u.FullName</div>
+                                        <div class="small text-muted">@u.Email</div>
+                                    </div>
+                                    @if (u.IsLocked) { <span class="badge text-bg-secondary me-2">Bloqueado</span> }
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleBlock(u)">@(u.IsLocked ? "Desbloquear" : "Bloquear")</button>
+                                </div>
+                                <div class="input-group input-group-sm mt-2">
+                                    <input class="form-control" type="text" placeholder="Nova senha" @bind="resetPasswords[u.Id]" />
+                                    <button class="btn btn-outline-dark" @onclick="() => ResetPassword(u)">Redefinir senha</button>
+                                </div>
+                            </div>
+                        }
+
+                        <hr />
+                        <h3 class="h6">Novo acesso</h3>
+                        <div class="vstack gap-2">
+                            <input class="form-control" placeholder="Nome" @bind="newUser.Name" />
+                            <input class="form-control" placeholder="E-mail" type="email" @bind="newUser.Email" />
+                            <input class="form-control" placeholder="Senha inicial (mín. 8, com maiúscula, minúscula e número)" type="text" @bind="newUser.Password" />
+                            <button class="btn btn-dark" @onclick="CreateUser" disabled="@busy">Criar acesso</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private Store? store;
+    private bool isNew;
+    private bool slugTouched;
+    private bool busy;
+    private bool saved;
+    private IReadOnlyList<string>? errors;
+    private string? uploadError;
+    private string? originalLogo;
+
+    private List<StoreUser> users = [];
+    private Dictionary<string, string> resetPasswords = [];
+    private IReadOnlyList<string>? userErrors;
+    private string? userMessage;
+    private (string Name, string Email, string Password) newUser;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isNew = Id is null;
+        if (isNew)
+        {
+            store = new Store();
+            return;
+        }
+        store = await Stores.GetAsync(Id!.Value);
+        if (store is null) { Nav.NotFound(); return; }
+        slugTouched = true;
+        originalLogo = store.LogoPath;
+        await LoadUsers();
+    }
+
+    private void SuggestSlug()
+    {
+        if (!isNew || slugTouched || store is null) return;
+        var normalized = store.Name.Normalize(System.Text.NormalizationForm.FormD);
+        var chars = normalized
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-');
+        store.Slug = System.Text.RegularExpressions.Regex.Replace(new string(chars.ToArray()), "-+", "-").Trim('-');
+    }
+
+    private async Task UploadLogo(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(StorageOptions.MaxBytes);
+            store!.LogoPath = await Images.SaveAsync(store.Id, stream, e.File.Name, ImageKind.Logo);
+        }
+        catch (IOException) { uploadError = $"Arquivo muito grande (máx. {StorageOptions.MaxSizeLabel})."; }
+        catch (InvalidOperationException ex) { uploadError = ex.Message; }
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true; saved = false;
+        var result = await Stores.SaveByAdminAsync(store!);
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+
+        if (originalLogo is not null && originalLogo != store!.LogoPath) Images.Delete(originalLogo);
+        originalLogo = store!.LogoPath;
+        saved = true;
+        if (isNew) Nav.NavigateTo($"/admin/lojas/{store.Id}");
+    }
+
+    private async Task LoadUsers()
+    {
+        users = await UserAdmin.ListByStoreAsync(store!.Id);
+        foreach (var u in users) resetPasswords.TryAdd(u.Id, "");
+    }
+
+    private async Task CreateUser()
+    {
+        busy = true; userMessage = null;
+        var result = await UserAdmin.CreateStoreUserAsync(store!.Id, newUser.Name ?? "", newUser.Email ?? "", newUser.Password ?? "");
+        busy = false;
+        userErrors = result.Errors;
+        if (!result.Succeeded) return;
+        userMessage = $"Acesso criado para {newUser.Email}.";
+        newUser = default;
+        await LoadUsers();
+    }
+
+    private async Task ResetPassword(StoreUser u)
+    {
+        userMessage = null;
+        var result = await UserAdmin.ResetPasswordAsync(u.Id, resetPasswords[u.Id]);
+        userErrors = result.Errors;
+        if (result.Succeeded) { userMessage = $"Senha de {u.Email} redefinida."; resetPasswords[u.Id] = ""; }
+    }
+
+    private async Task ToggleBlock(StoreUser u)
+    {
+        userMessage = null;
+        var result = await UserAdmin.SetBlockedAsync(u.Id, !u.IsLocked);
+        userErrors = result.Errors;
+        await LoadUsers();
+    }
+}

@@ -1,0 +1,35 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using SeuMenu.Infrastructure.Data;
+using SeuMenu.Infrastructure.Services;
+using SeuMenu.Infrastructure.Storage;
+
+namespace SeuMenu.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config, string contentRoot)
+    {
+        var connectionString = config.GetConnectionString("Default")
+            ?? throw new InvalidOperationException("ConnectionStrings:Default não configurada.");
+
+        // Factory para componentes Blazor interativos (um contexto por operação);
+        // também registra AppDbContext como scoped para o Identity.
+        services.AddDbContextFactory<AppDbContext>(o => o.UseNpgsql(connectionString), ServiceLifetime.Scoped);
+
+        services.AddScoped<StoreService>();
+        services.AddScoped<CatalogService>();
+        services.AddScoped<OrderService>();
+        services.AddScoped<UserAdminService>();
+
+        var storage = config.GetSection("Storage").Get<ImageStorageOptions>() ?? new ImageStorageOptions();
+        if (!Path.IsPathRooted(storage.RootPath))
+            storage.RootPath = Path.GetFullPath(Path.Combine(contentRoot, storage.RootPath));
+        Directory.CreateDirectory(storage.RootPath);
+        services.AddSingleton(storage);
+        services.AddSingleton<IImageStorage, LocalImageStorage>();
+
+        return services;
+    }
+}

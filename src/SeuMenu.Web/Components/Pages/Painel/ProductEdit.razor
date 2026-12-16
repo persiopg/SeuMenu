@@ -1,0 +1,168 @@
+@page "/painel/produtos/novo"
+@page "/painel/produtos/{Id:guid}"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject CatalogService Catalog
+@inject IImageStorage Images
+@inject ImageStorageOptions StorageOptions
+@inject NavigationManager Nav
+
+<PageTitle>@(isNew ? "Novo produto" : product?.Name) - Painel</PageTitle>
+
+<a href="/painel/cardapio" class="small text-decoration-none">&larr; Cardápio</a>
+<h1 class="h3 mt-2 mb-4">@(isNew ? "Novo produto" : "Editar produto")</h1>
+
+@if (product is null || categories is null)
+{
+    <p>Carregando...</p>
+}
+else
+{
+    <ErrorList Errors="errors" />
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card card-body">
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label">Nome</label>
+                        <input class="form-control" @bind="product.Name" maxlength="120" />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Preço (R$)</label>
+                        <input type="number" step="0.01" min="0" class="form-control" @bind="product.Price" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Descrição</label>
+                        <textarea class="form-control" rows="3" @bind="product.Description" maxlength="1000"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Categoria</label>
+                        <select class="form-select" @bind="product.CategoryId">
+                            @foreach (var c in categories)
+                            {
+                                <option value="@c.Id">@c.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Estoque</label>
+                        <input type="number" min="0" class="form-control" placeholder="∞ sem controle" @bind="product.StockQuantity" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Ordem</label>
+                        <input type="number" class="form-control" @bind="product.SortOrder" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label">Foto</label>
+                        <div class="d-flex align-items-center gap-3">
+                            @if (!string.IsNullOrEmpty(product.ImagePath))
+                            {
+                                <img src="@product.ImagePath" class="thumb-lg" alt="" />
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => product.ImagePath = null">Remover</button>
+                            }
+                            <InputFile OnChange="UploadImage" accept=".jpg,.jpeg,.png,.webp" class="form-control" />
+                        </div>
+                        @if (uploadError is not null) { <div class="text-danger small mt-1">@uploadError</div> }
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input id="active" type="checkbox" class="form-check-input" @bind="product.IsActive" />
+                            <label for="active" class="form-check-label">Visível no cardápio</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card card-body mb-3">
+                <h2 class="h6">Adicionais</h2>
+                <p class="small text-muted">Itens extras pagos que o cliente pode incluir (ex.: bacon, queijo extra).</p>
+                @foreach (var a in product.Addons)
+                {
+                    <div class="row g-2 align-items-center mb-2">
+                        <div class="col-5"><input class="form-control form-control-sm" placeholder="Nome" @bind="a.Name" /></div>
+                        <div class="col-3"><input type="number" step="0.01" min="0" class="form-control form-control-sm" title="Preço" @bind="a.Price" /></div>
+                        <div class="col-2"><input type="number" min="1" class="form-control form-control-sm" title="Máx. por unidade" @bind="a.MaxQuantity" /></div>
+                        <div class="col-2 text-end"><button class="btn btn-sm btn-outline-danger" @onclick="() => product.Addons.Remove(a)">&times;</button></div>
+                    </div>
+                }
+                <div class="small text-muted mb-2">Colunas: nome · preço · máximo por unidade</div>
+                <button class="btn btn-sm btn-outline-dark" @onclick="() => product.Addons.Add(new ProductAddon { ProductId = product.Id })">+ Adicional</button>
+            </div>
+
+            <div class="card card-body">
+                <h2 class="h6">Ingredientes removíveis</h2>
+                <p class="small text-muted">O cliente pode pedir sem estes itens (ex.: cebola, tomate).</p>
+                @foreach (var i in product.Ingredients)
+                {
+                    <div class="input-group input-group-sm mb-2">
+                        <input class="form-control" placeholder="Ingrediente" @bind="i.Name" />
+                        <button class="btn btn-outline-danger" @onclick="() => product.Ingredients.Remove(i)">&times;</button>
+                    </div>
+                }
+                <button class="btn btn-sm btn-outline-dark" @onclick="() => product.Ingredients.Add(new ProductIngredient { ProductId = product.Id })">+ Ingrediente</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-4 d-flex gap-2">
+        <button class="btn btn-dark" @onclick="SaveAsync" disabled="@busy">Salvar produto</button>
+        <a class="btn btn-outline-secondary" href="/painel/cardapio">Cancelar</a>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "categoria")] public Guid? CategoryId { get; set; }
+
+    private Product? product;
+    private List<Category>? categories;
+    private bool isNew;
+    private bool busy;
+    private string? originalImage;
+    private string? uploadError;
+    private IReadOnlyList<string>? errors;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        categories = await Catalog.GetCategoriesWithProductsAsync(StoreId);
+        isNew = Id is null;
+        if (isNew)
+        {
+            if (categories.Count == 0) { Nav.NavigateTo("/painel/cardapio"); return; }
+            product = new Product { StoreId = StoreId, CategoryId = CategoryId ?? categories[0].Id };
+        }
+        else
+        {
+            product = await Catalog.GetProductAsync(StoreId, Id!.Value);
+            if (product is null) { Nav.NotFound(); return; }
+            originalImage = product.ImagePath;
+        }
+    }
+
+    private async Task UploadImage(InputFileChangeEventArgs e)
+    {
+        uploadError = null;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(StorageOptions.MaxBytes);
+            product!.ImagePath = await Images.SaveAsync(StoreId, stream, e.File.Name, ImageKind.Product);
+        }
+        catch (IOException) { uploadError = $"Arquivo muito grande (máx. {StorageOptions.MaxSizeLabel})."; }
+        catch (InvalidOperationException ex) { uploadError = ex.Message; }
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true;
+        var result = await Catalog.SaveProductAsync(StoreId, product!);
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+        if (originalImage is not null && originalImage != product!.ImagePath) Images.Delete(originalImage);
+        Nav.NavigateTo("/painel/cardapio");
+    }
+}

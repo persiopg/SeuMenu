@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" rx="40" fill="#D62828"/>
+  <path d="M40 92 Q100 30 160 92 Z" fill="#F4A259"/>
+  <rect x="36" y="100" width="128" height="16" rx="8" fill="#1D1D1D"/>
+  <path d="M40 124 H160 Q160 152 130 152 H70 Q40 152 40 124 Z" fill="#F4A259"/>
+  <text x="100" y="186" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="3">ZABALA</text>
+</svg>

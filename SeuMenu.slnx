@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SeuMenu.Domain/SeuMenu.Domain.csproj" />
+    <Project Path="src/SeuMenu.Infrastructure/SeuMenu.Infrastructure.csproj" />
+    <Project Path="src/SeuMenu.Web/SeuMenu.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SeuMenu.Tests/SeuMenu.Tests.csproj" />
+  </Folder>
+</Solution>

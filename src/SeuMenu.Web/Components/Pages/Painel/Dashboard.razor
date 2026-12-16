@@ -1,0 +1,52 @@
+@page "/painel"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@inherits StorePageBase
+@inject StoreService Stores
+@inject OrderService Orders
+@inject NavigationManager Nav
+
+<PageTitle>Painel - SeuMenu</PageTitle>
+
+@if (store is not null)
+{
+    var menuUrl = Nav.BaseUri + store.Slug;
+    <div class="d-flex align-items-center gap-3 mb-4">
+        @if (!string.IsNullOrEmpty(store.LogoPath)) { <img src="@store.LogoPath" class="logo-preview" alt="" /> }
+        <div>
+            <h1 class="h3 mb-0">@store.Name</h1>
+            <a href="@menuUrl" target="_blank" class="small">@menuUrl</a>
+        </div>
+        <span class="ms-auto badge @(store.IsOpen ? "text-bg-success" : "text-bg-secondary") fs-6">@(store.IsOpen ? "Aberta" : "Fechada")</span>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Pedidos hoje</div><div class="fs-3 fw-bold">@todayCount</div></div></div>
+        <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Vendido hoje</div><div class="fs-3 fw-bold">@Formatting.Money(todayTotal)</div></div></div>
+        <div class="col-md-4"><div class="card card-body"><div class="text-muted small">Total de pedidos</div><div class="fs-3 fw-bold">@store.LastOrderNumber</div></div></div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-4"><a class="card card-body text-decoration-none h-100 tile" href="/painel/cardapio"><strong>Cardápio</strong><span class="text-muted small">Categorias, produtos, adicionais e estoque</span></a></div>
+        <div class="col-md-4"><a class="card card-body text-decoration-none h-100 tile" href="/painel/pedidos"><strong>Pedidos</strong><span class="text-muted small">Histórico e status dos pedidos</span></a></div>
+        <div class="col-md-4"><a class="card card-body text-decoration-none h-100 tile" href="/painel/loja"><strong>Minha loja</strong><span class="text-muted small">Horários, entrega, taxas e pagamentos</span></a></div>
+    </div>
+}
+
+@code {
+    private Store? store;
+    private int todayCount;
+    private decimal todayTotal;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        store = await Stores.GetAsync(StoreId);
+        var tz = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+        var today = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz).Date;
+        var todays = (await Orders.ListAsync(StoreId, 500))
+            .Where(o => o.Status != OrderStatus.Canceled && TimeZoneInfo.ConvertTime(o.CreatedAt, tz).Date == today)
+            .ToList();
+        todayCount = todays.Count;
+        todayTotal = todays.Sum(o => o.Total);
+    }
+}

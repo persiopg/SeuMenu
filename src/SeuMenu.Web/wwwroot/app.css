@@ -1,0 +1,116 @@
+html, body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: #f6f7f9;
+    color: #1d1d1f;
+}
+
+/* ---------- Backoffice ---------- */
+.login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.login-card { width: 100%; max-width: 380px; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 8px; vertical-align: middle; }
+.logo-preview { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; border: 1px solid #ddd; }
+.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; }
+.thumb-empty { background: #eceef1; }
+.thumb-lg { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; }
+.tile { gap: .25rem; transition: box-shadow .15s; }
+.tile:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+.landing { min-height: 100vh; display: grid; place-items: center; }
+
+.brand-preview { border: 1px dashed #ccc; border-radius: 12px; overflow: hidden; }
+.brand-preview-header { background: var(--brand); color: #fff; padding: 12px 16px; display: flex; align-items: center; gap: 10px; }
+.brand-preview-header img { width: 36px; height: 36px; border-radius: 8px; object-fit: cover; background: #fff; }
+.brand-preview .btn-brand { margin: 12px 16px; }
+
+/* ---------- Cardápio público ---------- */
+.menu-page { --brand: #E63946; --brand-2: #1D3557; min-height: 100vh; background: #fff; }
+.menu-container { max-width: 760px; margin: 0 auto; padding: 0 16px; }
+.menu-header { background: var(--brand); color: #fff; padding: 22px 0 18px; }
+.menu-logo { width: 72px; height: 72px; border-radius: 16px; object-fit: cover; background: #fff; border: 3px solid rgba(255,255,255,.6); }
+.menu-title { font-size: 1.5rem; font-weight: 800; margin: 0; }
+.menu-desc { opacity: .9; font-size: .95rem; }
+.menu-meta { font-size: .85rem; opacity: .9; margin-top: 4px; }
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.status-dot.open { background: #4ade80; }
+.status-dot.closed { background: #d1d5db; }
+
+.cat-nav { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #eee; }
+.cat-nav .menu-container { display: flex; gap: 8px; overflow-x: auto; padding-top: 10px; padding-bottom: 10px; scrollbar-width: none; }
+.cat-chip { white-space: nowrap; padding: 6px 14px; border-radius: 999px; background: #f2f3f5; color: #333; text-decoration: none; font-size: .9rem; }
+.cat-chip:hover { background: var(--brand); color: #fff; }
+
+.cat-section { padding-top: 18px; scroll-margin-top: 60px; }
+.cat-title { font-size: 1.15rem; font-weight: 800; color: var(--brand-2); margin-bottom: 8px; }
+.product-list { display: flex; flex-direction: column; }
+.product-card { all: unset; box-sizing: border-box; display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid #f0f0f0; cursor: pointer; width: 100%; }
+.product-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.product-card.unavailable { opacity: .5; cursor: default; }
+.product-info { flex: 1; min-width: 0; }
+.product-name { font-weight: 600; }
+.product-desc { color: #6b7280; font-size: .88rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 2px 0 6px; }
+.product-price { font-weight: 700; color: var(--brand-2); }
+.product-img { width: 96px; height: 96px; border-radius: 12px; object-fit: cover; flex-shrink: 0; }
+.pb-cart { padding-bottom: 110px; }
+
+.btn-brand { background: var(--brand); color: #fff; border: 0; border-radius: 12px; padding: 14px 18px; font-weight: 700; cursor: pointer; }
+.btn-brand:disabled { opacity: .5; cursor: not-allowed; }
+.btn-brand:hover:not(:disabled) { filter: brightness(.95); color: #fff; }
+.link-brand { color: var(--brand); }
+
+.cart-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, #fff 30%); z-index: 20; }
+.cart-bar .btn-brand { max-width: 728px; margin: 0 auto; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
+
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 40; animation: fade .15s; }
+.sheet { position: fixed; z-index: 50; left: 50%; bottom: 0; transform: translateX(-50%); width: 100%; max-width: 560px; max-height: 92vh;
+         background: #fff; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; animation: up .2s ease-out; overflow: hidden; }
+.sheet-tall { height: 92vh; }
+.sheet-close { position: absolute; top: 10px; right: 12px; z-index: 2; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(255,255,255,.9); font-size: 1.4rem; line-height: 1; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.sheet-img { width: 100%; max-height: 240px; object-fit: cover; }
+.sheet-body { padding: 18px; overflow-y: auto; flex: 1; }
+.sheet-footer { padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid #eee; display: flex; gap: 12px; align-items: center; }
+@media (min-width: 600px) { .sheet { bottom: 50%; transform: translate(-50%, 50%); border-radius: 18px; animation: fade .15s; } .sheet-tall { height: 86vh; } }
+@keyframes up { from { transform: translate(-50%, 100%); } }
+@keyframes fade { from { opacity: 0; } }
+
+.option-group { margin-bottom: 18px; }
+.option-title { font-weight: 700; background: #f6f7f9; padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; }
+.option-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid #f2f2f2; cursor: pointer; }
+.option-row .form-check-input { width: 1.3em; height: 1.3em; }
+.option-row .form-check-input:checked { background-color: var(--brand); border-color: var(--brand); }
+
+.stepper { display: inline-flex; align-items: center; border: 1px solid #ddd; border-radius: 10px; overflow: hidden; }
+.stepper button { border: 0; background: #fff; width: 34px; height: 34px; font-size: 1.2rem; color: var(--brand); }
+.stepper button:disabled { color: #ccc; }
+.stepper span { min-width: 28px; text-align: center; font-weight: 600; }
+.stepper-lg button { width: 42px; height: 46px; }
+.stepper-sm button { width: 28px; height: 28px; font-size: 1rem; }
+
+.cart-line { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid #f0f0f0; }
+
+.segmented { display: flex; background: #f2f3f5; border-radius: 10px; padding: 4px; }
+.segmented button { flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 8px; font-weight: 600; color: #555; }
+.segmented button.active { background: #fff; color: var(--brand); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+
+.pay-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pay-options button { border: 1px solid #ddd; background: #fff; border-radius: 999px; padding: 6px 14px; font-size: .9rem; }
+.pay-options button.active { border-color: var(--brand); background: var(--brand); color: #fff; }
+
+.summary { border-top: 1px dashed #ddd; padding-top: 10px; margin-bottom: 12px; }
+.summary > div { display: flex; justify-content: space-between; padding: 2px 0; }
+
+.done-icon { width: 64px; height: 64px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 2rem; display: grid; place-items: center; margin: 0 auto 12px; }
+
+/* ---------- Erro do Blazor ---------- */
+#blazor-error-ui {
+    color-scheme: light only;
+    background: lightyellow;
+    bottom: 0;
+    box-shadow: 0 -1px 2px rgba(0, 0, 0, 0.2);
+    box-sizing: border-box;
+    display: none;
+    left: 0;
+    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
+    position: fixed;
+    width: 100%;
+    z-index: 1000;
+}
+#blazor-error-ui .dismiss { cursor: pointer; position: absolute; right: 0.75rem; top: 0.5rem; }

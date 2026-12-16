@@ -1,0 +1,39 @@
+@inherits LayoutComponentBase
+
+<nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
+    <div class="container">
+        <a class="navbar-brand fw-bold" href="/">SeuMenu</a>
+        <AuthorizeView>
+            <Authorized>
+                <ul class="navbar-nav me-auto">
+                    @if (context.User.IsInRole(Roles.SuperAdmin))
+                    {
+                        <li class="nav-item"><NavLink class="nav-link" href="/admin" Match="NavLinkMatch.Prefix">Lojas</NavLink></li>
+                    }
+                    @if (context.User.IsInRole(Roles.StoreOwner))
+                    {
+                        <li class="nav-item"><NavLink class="nav-link" href="/painel" Match="NavLinkMatch.All">Início</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/painel/cardapio">Cardápio</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/painel/pedidos">Pedidos</NavLink></li>
+                        <li class="nav-item"><NavLink class="nav-link" href="/painel/loja">Minha loja</NavLink></li>
+                    }
+                </ul>
+                <span class="navbar-text me-3 d-none d-md-inline small">@context.User.GetDisplayName()</span>
+                <form method="post" action="/logout" class="d-inline">
+                    <AntiforgeryToken />
+                    <button class="btn btn-outline-light btn-sm">Sair</button>
+                </form>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+</nav>
+
+<main class="container pb-5">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Ocorreu um erro inesperado.
+    <a href="." class="reload">Recarregar</a>
+    <span class="dismiss">🗙</span>
+</div>
