@@ -1,0 +1,93 @@
+@* Endereço de entrega com consulta de CEP: digitou os 8 números, preenche rua e bairro. *@
+@inject CepService Cep
+
+<div class="row g-2">
+    <div class="col-5">
+        <div class="cep-field">
+            <input class="form-control" placeholder="CEP" inputmode="numeric" maxlength="9" autocomplete="postal-code"
+                   aria-label="CEP" @bind="Address.ZipCode" @bind:event="oninput" @bind:after="OnCepChanged" />
+            @if (looking) { <span class="spinner-border spinner-border-sm cep-spin" aria-hidden="true"></span> }
+        </div>
+    </div>
+    <div class="col-7 cep-status">
+        @switch (status)
+        {
+            case CepStatus.Found when city is not null:
+                <span class="text-success"><Icon Name="map-pin" Size="14" /> @city</span>
+                break;
+            case CepStatus.NotFound:
+                <span class="text-danger">CEP não encontrado. Confira ou digite o endereço.</span>
+                break;
+            case CepStatus.Unavailable:
+                <span class="text-muted">Busca de CEP fora do ar. Digite o endereço.</span>
+                break;
+            default:
+                <a href="https://buscacepinter.correios.com.br/" target="_blank" rel="noopener" class="small text-muted">Não sei o CEP</a>
+                break;
+        }
+    </div>
+    <div class="col-8"><input class="form-control" placeholder="Rua" autocomplete="address-line1" @bind="Address.Street" /></div>
+    <div class="col-4"><input class="form-control" placeholder="Nº" @bind="Address.Number" @ref="numberInput" /></div>
+    <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="Address.Neighborhood" /></div>
+    <div class="col-6"><input class="form-control" placeholder="Complemento" @bind="Address.Complement" /></div>
+    @if (ShowReference)
+    {
+        <div class="col-12"><input class="form-control" placeholder="Ponto de referência" @bind="Address.Reference" /></div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DeliveryAddress Address { get; set; } = new();
+    [Parameter] public bool ShowReference { get; set; }
+
+    private ElementReference numberInput;
+    private CepStatus? status;
+    private string? city;
+    private string? lastLookup;
+    private bool looking;
+    private DeliveryAddress? current;
+
+    protected override void OnParametersSet()
+    {
+        // Novo endereço (ex.: "Novo pedido" no balcão): limpa o estado da busca anterior.
+        if (ReferenceEquals(current, Address)) return;
+        current = Address;
+        status = null;
+        city = null;
+        lastLookup = Formatting.OnlyDigits(Address.ZipCode) is { Length: 8 } d ? d : null;
+    }
+
+    private async Task OnCepChanged()
+    {
+        var digits = Formatting.OnlyDigits(Address.ZipCode);
+        if (digits.Length != 8)
+        {
+            status = null;
+            city = null;
+            lastLookup = null;
+            return;
+        }
+        if (digits == lastLookup) return;
+        lastLookup = digits;
+        Address.ZipCode = DeliveryAddress.FormatZipCode(digits);
+
+        looking = true;
+        StateHasChanged();
+        var result = await Cep.LookupAsync(digits);
+        looking = false;
+        if (Formatting.OnlyDigits(Address.ZipCode) != digits) return; // mudou enquanto buscava
+
+        status = result.Status;
+        city = result.CityLabel;
+        if (result.Status != CepStatus.Found) return;
+
+        // CEP de cidade pequena pode vir sem rua/bairro: só preenche o que veio.
+        if (result.Street is not null) Address.Street = result.Street;
+        if (result.Neighborhood is not null) Address.Neighborhood = result.Neighborhood;
+        StateHasChanged();
+        if (result.Street is not null)
+        {
+            try { await numberInput.FocusAsync(); } catch (InvalidOperationException) { /* fora da tela */ }
+        }
+    }
+}

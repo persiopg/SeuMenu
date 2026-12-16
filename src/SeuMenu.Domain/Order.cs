@@ -49,14 +49,24 @@ public class DeliveryAddress
     public string? Complement { get; set; }
     public string Neighborhood { get; set; } = "";
     public string? Reference { get; set; }
+    /// <summary>CEP no formato 00000-000 (opcional).</summary>
+    public string? ZipCode { get; set; }
 
     public override string ToString()
     {
         var s = $"{Street}, {Number}";
         if (!string.IsNullOrWhiteSpace(Complement)) s += $" - {Complement}";
         s += $" - {Neighborhood}";
+        if (!string.IsNullOrWhiteSpace(ZipCode)) s += $" - CEP {ZipCode}";
         if (!string.IsNullOrWhiteSpace(Reference)) s += $" (Ref.: {Reference})";
         return s;
+    }
+
+    /// <summary>"14000000" ou "14000-000" → "14000-000". Null se vazio ou inválido.</summary>
+    public static string? FormatZipCode(string? value)
+    {
+        var digits = Formatting.OnlyDigits(value);
+        return digits.Length == 8 ? $"{digits[..5]}-{digits[5..]}" : null;
     }
 }
 

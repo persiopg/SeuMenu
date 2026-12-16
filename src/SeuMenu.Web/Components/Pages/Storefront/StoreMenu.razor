@@ -341,13 +341,7 @@
 
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
-                            <div class="row g-2">
-                                <div class="col-8"><input class="form-control" placeholder="Rua" @bind="customer.Address.Street" autocomplete="address-line1" /></div>
-                                <div class="col-4"><input class="form-control" placeholder="Nº" @bind="customer.Address.Number" /></div>
-                                <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="customer.Address.Neighborhood" /></div>
-                                <div class="col-6"><input class="form-control" placeholder="Complemento" @bind="customer.Address.Complement" /></div>
-                                <div class="col-12"><input class="form-control" placeholder="Ponto de referência" @bind="customer.Address.Reference" /></div>
-                            </div>
+                            <AddressFields Address="customer.Address" ShowReference="true" />
                         }
                         else if (!string.IsNullOrEmpty(store.Address))
                         {

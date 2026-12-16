@@ -558,3 +558,9 @@ a:hover { color: var(--sm-primary-hover); }
 .order-history-row .when { color: var(--sm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .order-history-row.back strong { color: #B45309; }
 .order-history-row .reason { color: #92400E; font-style: italic; }
+
+/* Endereço: consulta de CEP */
+.cep-field { position: relative; }
+.cep-spin { position: absolute; right: 12px; top: 50%; margin-top: -.5rem; color: var(--sm-muted); }
+.cep-status { display: flex; align-items: center; font-size: .82rem; line-height: 1.25; }
+.cep-status .icon { vertical-align: -.15em; }

@@ -12,6 +12,9 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.ContentRootPath);
+// Consulta de CEP (ViaCEP) para preencher o endereço de entrega.
+builder.Services.AddMemoryCache();
+builder.Services.AddHttpClient<SeuMenu.Infrastructure.Services.CepService>(c => c.BaseAddress = new Uri(SeuMenu.Infrastructure.Services.CepService.BaseUrl));
 
 // Autenticação: cookies do ASP.NET Identity. Não há cadastro público: só o SuperAdmin cria usuários.
 builder.Services.AddCascadingAuthenticationState();

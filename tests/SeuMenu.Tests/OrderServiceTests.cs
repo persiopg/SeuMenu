@@ -130,6 +130,20 @@ public class OrderServiceTests
     }
 
     [Fact]
+    public async Task Delivery_zip_code_is_validated_formatted_and_sent_to_whatsapp()
+    {
+        var bad = Request(new CartLine { ProductId = burger.Id });
+        bad.Address.ZipCode = "1402";
+        Assert.Contains((await service.PlaceOrderAsync("loja", bad)).Errors, e => e.Contains("CEP inválido"));
+
+        var good = Request(new CartLine { ProductId = burger.Id });
+        good.Address.ZipCode = "14025000";
+        var placed = (await service.PlaceOrderAsync("loja", good)).Value!;
+        Assert.Equal("14025-000", placed.Order.Address!.ZipCode);
+        Assert.Contains("CEP 14025-000", Uri.UnescapeDataString(placed.WhatsAppUrl));
+    }
+
+    [Fact]
     public async Task Canceling_needs_a_reason()
     {
         var id = (await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id }))).Value!.Order.Id;

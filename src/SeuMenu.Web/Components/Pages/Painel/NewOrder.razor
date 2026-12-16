@@ -168,12 +168,7 @@
                         }
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
-                            <div class="row g-2">
-                                <div class="col-8"><input class="form-control" placeholder="Rua" @bind="address.Street" /></div>
-                                <div class="col-4"><input class="form-control" placeholder="Nº" @bind="address.Number" /></div>
-                                <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="address.Neighborhood" /></div>
-                                <div class="col-6"><input class="form-control" placeholder="Complemento" @bind="address.Complement" /></div>
-                            </div>
+                            <AddressFields Address="address" />
                         }
                     </div>
 

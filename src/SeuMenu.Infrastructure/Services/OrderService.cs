@@ -107,6 +107,8 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             else if (string.IsNullOrWhiteSpace(req.Address.Street) || string.IsNullOrWhiteSpace(req.Address.Number)
                      || string.IsNullOrWhiteSpace(req.Address.Neighborhood))
                 errors.Add("Informe rua, número e bairro para entrega.");
+            else if (!string.IsNullOrWhiteSpace(req.Address.ZipCode) && DeliveryAddress.FormatZipCode(req.Address.ZipCode) is null)
+                errors.Add("CEP inválido: use 8 números (ex.: 14000-000).");
         }
         else if (req.Fulfillment == FulfillmentType.Pickup)
         {
@@ -355,5 +357,6 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         Complement = string.IsNullOrWhiteSpace(a.Complement) ? null : a.Complement.Trim(),
         Neighborhood = a.Neighborhood.Trim(),
         Reference = string.IsNullOrWhiteSpace(a.Reference) ? null : a.Reference.Trim(),
+        ZipCode = DeliveryAddress.FormatZipCode(a.ZipCode),
     };
 }

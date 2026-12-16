@@ -112,6 +112,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
                 a.Property(x => x.Complement).HasMaxLength(100);
                 a.Property(x => x.Neighborhood).HasMaxLength(100);
                 a.Property(x => x.Reference).HasMaxLength(200);
+                a.Property(x => x.ZipCode).HasMaxLength(9);
             });
             e.HasMany(o => o.Items).WithOne().HasForeignKey(i => i.OrderId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(o => o.StatusHistory).WithOne().HasForeignKey(h => h.OrderId).OnDelete(DeleteBehavior.Cascade);

@@ -20,6 +20,9 @@ public class SeuMenuFactory : WebApplicationFactory<Program>
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("Storage:RootPath", Path.Combine(Path.GetTempPath(), "seumenu-tests"));
+        // Os testes não usam o Google de verdade, mesmo que a máquina tenha as chaves no user-secrets.
+        builder.UseSetting("Authentication:Google:ClientId", "");
+        builder.UseSetting("Authentication:Google:ClientSecret", "");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
