@@ -209,4 +209,55 @@ public class OrderServiceTests
         badPhone.CustomerPhone = "123";
         Assert.Contains((await service.PlaceOrderAsync("loja", badPhone)).Errors, e => e.Contains("telefone"));
     }
+
+    [Fact]
+    public async Task Counter_order_works_with_store_closed_and_below_minimum()
+    {
+        await using (var db = await factory.CreateDbContextAsync())
+        {
+            var s = await db.Stores.SingleAsync();
+            s.IsOpen = false;          // fechada para o online
+            s.AcceptsPickup = false;   // não oferece retirada no cardápio
+            await db.SaveChangesAsync();
+        }
+
+        var result = await service.PlaceCounterOrderAsync(store.Id, new PlaceOrderRequest
+        {
+            Fulfillment = FulfillmentType.Pickup,
+            PaymentMethod = PaymentMethods.None,
+            Items = [new CartLine { ProductId = soda.Id, Quantity = 1 }], // R$ 6, abaixo do mínimo de R$ 10
+        });
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        var order = result.Value!.Order;
+        Assert.Equal(OrderOrigin.Counter, order.Origin);
+        Assert.Equal(OrderStatus.Confirmed, order.Status);
+        Assert.Equal("Balcão", order.CustomerName);
+        Assert.Equal(6m, order.Total);
+
+        await using var check = await factory.CreateDbContextAsync();
+        Assert.Equal(2, (await check.Products.SingleAsync(p => p.Id == soda.Id)).StockQuantity); // estoque descontado
+    }
+
+    [Fact]
+    public async Task Counter_delivery_still_needs_phone_and_address()
+    {
+        var result = await service.PlaceCounterOrderAsync(store.Id, new PlaceOrderRequest
+        {
+            Fulfillment = FulfillmentType.Delivery,
+            Items = [new CartLine { ProductId = burger.Id }],
+        });
+
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Contains("telefone"));
+        Assert.Contains(result.Errors, e => e.Contains("rua"));
+    }
+
+    [Fact]
+    public async Task Online_orders_are_marked_as_online()
+    {
+        var result = await service.PlaceOrderAsync("loja", Request(new CartLine { ProductId = burger.Id }));
+        Assert.Equal(OrderOrigin.Online, result.Value!.Order.Origin);
+        Assert.Equal(OrderStatus.Sent, result.Value.Order.Status);
+    }
 }

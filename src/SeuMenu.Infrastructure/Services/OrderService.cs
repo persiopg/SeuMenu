@@ -35,14 +35,33 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
 {
     public const int MaxQuantityPerLine = 99;
 
-    public async Task<Result<PlacedOrder>> PlaceOrderAsync(string slug, PlaceOrderRequest request, CancellationToken ct = default)
+    /// <summary>Pedido feito pelo cliente no cardápio online (delivery, retirada ou mesa).</summary>
+    public Task<Result<PlacedOrder>> PlaceOrderAsync(string slug, PlaceOrderRequest request, CancellationToken ct = default)
+    {
+        var normalized = slug.Trim().ToLowerInvariant();
+        return WithRetry(() => TryPlaceOrderAsync(db => db.Stores.FirstOrDefaultAsync(s => s.Slug == normalized && s.IsActive, ct),
+            request, OrderOrigin.Online, ct));
+    }
+
+    /// <summary>
+    /// Pedido lançado pelo atendente no painel (cliente no balcão, na mesa ou por telefone).
+    /// Vale mesmo com a loja fechada para o online, sem pedido mínimo e sem exigir as opções do cardápio.
+    /// </summary>
+    public Task<Result<PlacedOrder>> PlaceCounterOrderAsync(Guid storeId, PlaceOrderRequest request, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.CustomerName)) request.CustomerName = "Balcão";
+        return WithRetry(() => TryPlaceOrderAsync(db => db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct),
+            request, OrderOrigin.Counter, ct));
+    }
+
+    private static async Task<Result<PlacedOrder>> WithRetry(Func<Task<Result<PlacedOrder>>> place)
     {
         // Retenta em caso de corrida (dois pedidos ao mesmo tempo disputando número/estoque).
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                return await TryPlaceOrderAsync(slug, request, ct);
+                return await place();
             }
             catch (DbUpdateException) when (attempt < 3)
             {
@@ -51,45 +70,52 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
         }
     }
 
-    private async Task<Result<PlacedOrder>> TryPlaceOrderAsync(string slug, PlaceOrderRequest req, CancellationToken ct)
+    private async Task<Result<PlacedOrder>> TryPlaceOrderAsync(Func<AppDbContext, Task<Store?>> findStore, PlaceOrderRequest req,
+        OrderOrigin origin, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var normalized = slug.Trim().ToLowerInvariant();
-        var store = await db.Stores.FirstOrDefaultAsync(s => s.Slug == normalized && s.IsActive, ct);
+        var store = await findStore(db);
         if (store is null) return Result<PlacedOrder>.Fail("Loja não encontrada.");
 
-        var errors = new List<string>();
-        if (!store.IsOpen) errors.Add("A loja está fechada no momento.");
-        if (req.Items.Count == 0) errors.Add("Seu carrinho está vazio.");
-        if (string.IsNullOrWhiteSpace(req.CustomerName)) errors.Add("Informe seu nome.");
+        var counter = origin == OrderOrigin.Counter;
         var dineIn = req.Fulfillment == FulfillmentType.DineIn;
-        // Na mesa o telefone é opcional; se vier, precisa ser válido.
+        var errors = new List<string>();
+        if (!counter && !store.IsOpen) errors.Add("A loja está fechada no momento.");
+        if (req.Items.Count == 0) errors.Add(counter ? "Adicione ao menos um produto." : "Seu carrinho está vazio.");
+        if (string.IsNullOrWhiteSpace(req.CustomerName)) errors.Add("Informe seu nome.");
+        // Telefone obrigatório só quando é preciso falar com o cliente: entrega, ou retirada pedida online.
+        var phoneRequired = req.Fulfillment == FulfillmentType.Delivery || (!counter && !dineIn);
         var phoneDigits = Formatting.OnlyDigits(req.CustomerPhone).Length;
-        if (dineIn ? phoneDigits is > 0 and < 10 : phoneDigits < 10) errors.Add("Informe um telefone válido com DDD.");
+        if (phoneRequired ? phoneDigits < 10 : phoneDigits is > 0 and < 10) errors.Add("Informe um telefone válido com DDD.");
 
+        // No balcão o atendente decide; as opções da loja (entrega/retirada/mesa) valem para o cardápio online.
         if (req.Fulfillment == FulfillmentType.Delivery)
         {
-            if (!store.AcceptsDelivery) errors.Add("Esta loja não faz entregas.");
+            if (!counter && !store.AcceptsDelivery) errors.Add("Esta loja não faz entregas.");
             else if (string.IsNullOrWhiteSpace(req.Address.Street) || string.IsNullOrWhiteSpace(req.Address.Number)
                      || string.IsNullOrWhiteSpace(req.Address.Neighborhood))
                 errors.Add("Informe rua, número e bairro para entrega.");
         }
         else if (req.Fulfillment == FulfillmentType.Pickup)
         {
-            if (!store.AcceptsPickup) errors.Add("Esta loja não aceita retirada.");
+            if (!counter && !store.AcceptsPickup) errors.Add("Esta loja não aceita retirada.");
         }
         else if (dineIn)
         {
-            if (!store.AcceptsDineIn) errors.Add("Esta loja não aceita pedidos pela mesa.");
+            if (!counter && !store.AcceptsDineIn) errors.Add("Esta loja não aceita pedidos pela mesa.");
             else if (string.IsNullOrWhiteSpace(req.TableNumber)) errors.Add("Informe o número da mesa.");
             else if (req.TableNumber.Trim().Length > 10) errors.Add("Número da mesa inválido.");
         }
         else errors.Add("Forma de recebimento inválida.");
 
-        // Na mesa o pagamento é no final, então pode vir sem forma escolhida.
-        var noPayment = dineIn && req.PaymentMethod == PaymentMethods.None;
-        if (!noPayment && (req.PaymentMethod == PaymentMethods.None || !Enum.IsDefined(req.PaymentMethod) || !store.PaymentMethods.HasFlag(req.PaymentMethod)))
-            errors.Add("Forma de pagamento não aceita por esta loja.");
+        // Na mesa e no balcão o pagamento pode ficar para o final.
+        var noPayment = (dineIn || counter) && req.PaymentMethod == PaymentMethods.None;
+        if (!noPayment)
+        {
+            var validMethod = req.PaymentMethod != PaymentMethods.None && Enum.IsDefined(req.PaymentMethod);
+            if (!validMethod || (!counter && !store.PaymentMethods.HasFlag(req.PaymentMethod)))
+                errors.Add("Forma de pagamento não aceita por esta loja.");
+        }
 
         if (errors.Count > 0) return Result<PlacedOrder>.Fail(errors);
 
@@ -110,6 +136,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
             TableNumber = dineIn ? req.TableNumber!.Trim() : null,
             PaymentMethod = req.PaymentMethod,
             Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
+            Origin = origin,
+            // No balcão o atendente já está com o cliente: entra confirmado.
+            Status = counter ? OrderStatus.Confirmed : OrderStatus.Sent,
         };
 
         foreach (var line in req.Items)
@@ -170,7 +199,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory)
 
         order.RecalculateTotals(store.DeliveryFee);
 
-        if (!dineIn && order.Subtotal < store.MinimumOrder)
+        if (!dineIn && !counter && order.Subtotal < store.MinimumOrder)
             errors.Add($"Pedido mínimo: {Formatting.Money(store.MinimumOrder)}.");
 
         if (order.PaymentMethod == PaymentMethods.Cash && req.ChangeFor is > 0)

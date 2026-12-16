@@ -4,11 +4,13 @@
 @rendermode InteractiveServer
 @inherits StorePageBase
 @inject OrderService OrderSvc
+@inject StoreService StoreSvc
 @implements IDisposable
 
 <PageTitle>Pedidos - Painel</PageTitle>
 
 <PageHeader Title="Pedidos" Subtitle="Os pedidos chegam no seu WhatsApp. Aqui fica o histórico, que se atualiza sozinho a cada 30 segundos.">
+    <a class="btn btn-primary" href="/painel/pedidos/novo"><Icon Name="plus" Size="16" /> Novo pedido</a>
     <button class="btn btn-light" @onclick="Reload"><Icon Name="refresh" Size="16" /> Atualizar</button>
 </PageHeader>
 
@@ -46,6 +48,10 @@ else
                     <div class="order-customer">@o.CustomerName</div>
                     <div class="order-when">@ToLocal(o.CreatedAt).ToString("dd/MM HH:mm") · @o.Items.Sum(i => i.Quantity) @(o.Items.Sum(i => i.Quantity) == 1 ? "item" : "itens")</div>
                 </div>
+                @if (o.Origin == OrderOrigin.Counter)
+                {
+                    <span class="badge badge-soft">Balcão</span>
+                }
                 @if (o.Fulfillment == FulfillmentType.DineIn)
                 {
                     <span class="badge badge-mesa"><Icon Name="hash" Size="12" /> Mesa @o.TableNumber</span>
@@ -81,6 +87,10 @@ else
                         @if (!string.IsNullOrEmpty(o.Notes)) { <div><span>Observações</span>@o.Notes</div> }
                     </div>
                     <div class="d-flex gap-2 mt-3 flex-wrap">
+                        @if (WhatsAppMessageBuilder.CustomerChatUrl(o, storeName) is { } chat)
+                        {
+                            <a class="btn btn-sm btn-whatsapp" href="@chat" target="_blank" rel="noopener"><Icon Name="whatsapp" Size="15" /> Conversar no WhatsApp</a>
+                        }
                         @foreach (var s in Enum.GetValues<OrderStatus>().Where(s => s != o.Status))
                         {
                             <button class="btn btn-sm @(s == OrderStatus.Canceled ? "btn-ghost-danger" : "btn-light")" @onclick="() => SetStatus(o, s)">Marcar como @StatusLabel(s).ToLowerInvariant()</button>
@@ -100,9 +110,11 @@ else
     private OrderStatus? filter;
     private IReadOnlyList<string>? errors;
     private Timer? timer;
+    private string? storeName;
 
     protected override async Task OnStoreInitializedAsync()
     {
+        storeName = (await StoreSvc.GetAsync(StoreId))?.Name;
         await Reload();
     }
 

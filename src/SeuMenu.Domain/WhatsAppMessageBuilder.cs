@@ -81,4 +81,22 @@ public static class WhatsAppMessageBuilder
 
     public static string BuildUrl(Store store, Order order) =>
         $"https://wa.me/{Formatting.OnlyDigits(store.WhatsAppNumber)}?text={Uri.EscapeDataString(BuildText(store, order))}";
+
+    /// <summary>
+    /// Link wa.me para o lojista abrir a conversa com o cliente do pedido.
+    /// Telefones brasileiros sem DDI (10 ou 11 dígitos) ganham o 55. Retorna null se não houver telefone válido.
+    /// </summary>
+    public static string? CustomerChatUrl(Order order, string? storeName)
+    {
+        var digits = Formatting.OnlyDigits(order.CustomerPhone).TrimStart('0');
+        if (digits.Length is 10 or 11) digits = "55" + digits;
+        if (digits.Length is < 12 or > 15) return null;
+
+        var firstName = (order.CustomerName ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        var greeting = string.IsNullOrEmpty(firstName) || firstName == "Balcão" ? "Olá!" : $"Olá, {firstName}!";
+        var text = string.IsNullOrWhiteSpace(storeName)
+            ? $"{greeting} Sobre o seu pedido #{order.Number}."
+            : $"{greeting} Aqui é da {storeName.Trim()}, sobre o seu pedido #{order.Number}.";
+        return $"https://wa.me/{digits}?text={Uri.EscapeDataString(text)}";
+    }
 }

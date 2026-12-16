@@ -88,4 +88,31 @@ public class WhatsAppMessageBuilderTests
     [InlineData("za bala", false)]
     public void Slug_validation(string slug, bool valid) =>
         Assert.Equal(valid, Slugs.Validate(slug) is null);
+
+    [Fact]
+    public void Customer_chat_link_adds_country_code_and_greets_by_first_name()
+    {
+        var order = new Order { Number = 7, CustomerName = "Ana Souza", CustomerPhone = "(11) 98888-7777" };
+        var url = WhatsAppMessageBuilder.CustomerChatUrl(order, "Zabala Burger");
+        Assert.NotNull(url);
+        Assert.StartsWith("https://wa.me/5511988887777?text=", url);
+        Assert.Equal("Olá, Ana! Aqui é da Zabala Burger, sobre o seu pedido #7.", Uri.UnescapeDataString(url!.Split("text=")[1]));
+    }
+
+    [Theory]
+    [InlineData("+55 11 98888-7777", "5511988887777")]
+    [InlineData("011 98888-7777", "5511988887777")]
+    [InlineData("(11) 3333-4444", "551133334444")]
+    public void Customer_chat_link_normalizes_phone(string phone, string expected)
+    {
+        var url = WhatsAppMessageBuilder.CustomerChatUrl(new Order { Number = 1, CustomerName = "Balcão", CustomerPhone = phone }, null);
+        Assert.StartsWith($"https://wa.me/{expected}?text=", url);
+        Assert.Equal("Olá! Sobre o seu pedido #1.", Uri.UnescapeDataString(url!.Split("text=")[1]));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("12345")]
+    public void Customer_chat_link_is_null_without_valid_phone(string phone) =>
+        Assert.Null(WhatsAppMessageBuilder.CustomerChatUrl(new Order { CustomerPhone = phone }, "Loja"));
 }

@@ -1,0 +1,377 @@
+@page "/painel/pedidos/novo"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@using SeuMenu.Web.Components.Pages.Storefront
+@inject StoreService Stores
+@inject OrderService OrderSvc
+
+<PageTitle>Novo pedido - Painel</PageTitle>
+
+<div class="pos" style="--brand:var(--sm-primary)">
+    <PageHeader Title="Novo pedido" Subtitle="Lance pedidos do balcão, da mesa ou por telefone. Eles entram na lista de pedidos e descontam o estoque."
+                BackHref="/painel/pedidos" BackText="Pedidos" />
+
+    @if (loadError is not null)
+    {
+        <div class="alert alert-warning">@loadError</div>
+    }
+    else if (store is not null && placed is not null)
+    {
+        <div class="section-card text-center py-5 mx-auto" style="max-width:520px">
+            <div class="done-icon"><Icon Name="check" Size="34" /></div>
+            <h2 class="h4 fw-bold mb-1">Pedido #@placed.Number lançado</h2>
+            <p class="text-muted mb-1">@DescribeFulfillment(placed) · @Formatting.Money(placed.Total)</p>
+            <p class="text-muted small">Pagamento: @Formatting.PaymentLabel(placed.PaymentMethod)</p>
+            <div class="d-flex gap-2 justify-content-center mt-3 flex-wrap">
+                <button class="btn btn-primary" @onclick="Reset"><Icon Name="plus" Size="16" /> Novo pedido</button>
+                <a class="btn btn-light" href="/painel/pedidos">Ver pedidos</a>
+            </div>
+        </div>
+    }
+    else if (store is not null)
+    {
+        <div class="pos-layout">
+            @* ---------- Produtos ---------- *@
+            <section class="pos-products">
+                <div class="sf-search mb-2">
+                    <Icon Name="search" />
+                    <input type="text" placeholder="Buscar produto" aria-label="Buscar produto" @bind="search" @bind:event="oninput" />
+                    @if (!string.IsNullOrEmpty(search))
+                    {
+                        <button class="clear" @onclick="() => search = null" aria-label="Limpar busca"><Icon Name="x" Size="16" /></button>
+                    }
+                </div>
+                <div class="cat-chips mb-3 mx-0 px-0">
+                    <button class="cat-chip @(category is null ? "active" : "")" @onclick="() => category = null">Tudo</button>
+                    @foreach (var c in store.Categories)
+                    {
+                        <button class="cat-chip @(category == c.Id ? "active" : "")" @onclick="() => category = c.Id">@c.Name</button>
+                    }
+                </div>
+                @{ var visible = VisibleProducts().ToList(); }
+                @if (visible.Count == 0)
+                {
+                    <p class="text-muted text-center py-4">Nenhum produto encontrado.</p>
+                }
+                <div class="pos-grid">
+                    @foreach (var p in visible)
+                    {
+                        var inTicket = ticket.Where(i => i.Product.Id == p.Id).Sum(i => i.Quantity);
+                        <button class="pos-item @(p.IsAvailable ? "" : "unavailable")" disabled="@(!p.IsAvailable)" @onclick="() => Pick(p)">
+                            @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" alt="" loading="lazy" /> }
+                            else { <div class="pos-noimg"><Icon Name="image" Size="20" /></div> }
+                            <div class="pos-item-name">@p.Name</div>
+                            <div class="pos-item-price">@(p.IsAvailable ? Formatting.Money(p.Price) : "Esgotado")</div>
+                            @if (inTicket > 0) { <span class="pos-item-count">@inTicket</span> }
+                        </button>
+                    }
+                </div>
+            </section>
+
+            @* ---------- Comanda ---------- *@
+            <aside class="pos-ticket @(showTicket ? "open" : "")">
+                <div class="pos-ticket-head">
+                    <h2 class="card-title-sm mb-0">Pedido</h2>
+                    <button class="btn btn-sm btn-icon btn-light d-lg-none ms-auto" @onclick="() => showTicket = false" aria-label="Fechar"><Icon Name="x" Size="16" /></button>
+                </div>
+                <div class="pos-ticket-body">
+                    <div class="segmented mb-3">
+                        <button class="@(fulfillment == FulfillmentType.Pickup ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Pickup"><Icon Name="bag" Size="16" /> Levar</button>
+                        <button class="@(fulfillment == FulfillmentType.DineIn ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.DineIn"><Icon Name="hash" Size="16" /> Mesa</button>
+                        <button class="@(fulfillment == FulfillmentType.Delivery ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Delivery"><Icon Name="bike" Size="16" /> Entrega</button>
+                    </div>
+
+                    @if (ticket.Count == 0)
+                    {
+                        <div class="text-center text-muted small py-4">Toque nos produtos para adicionar.</div>
+                    }
+                    @foreach (var item in ticket)
+                    {
+                        <div class="cart-line py-2">
+                            <div class="flex-grow-1" role="button" @onclick="() => Edit(item)">
+                                <div class="cart-line-name">@item.Product.Name</div>
+                                @foreach (var d in item.Describe()) { <div class="cart-line-sub">@d</div> }
+                            </div>
+                            <div class="text-end">
+                                <div class="fw-bold small">@Formatting.Money(item.LineTotal)</div>
+                                <div class="stepper stepper-sm mt-1">
+                                    <button @onclick="() => ChangeQty(item, -1)" aria-label="@(item.Quantity == 1 ? "Remover" : "Menos")"><Icon Name="@(item.Quantity == 1 ? "trash" : "minus")" Size="14" /></button>
+                                    <span>@item.Quantity</span>
+                                    <button disabled="@(item.Quantity >= MaxQty(item.Product, item.Key))" @onclick="() => ChangeQty(item, 1)" aria-label="Mais"><Icon Name="plus" Size="14" /></button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <div class="mt-3 vstack gap-2">
+                        <input class="form-control" placeholder="Nome do cliente (opcional)" @bind="customerName" />
+                        @if (fulfillment == FulfillmentType.DineIn)
+                        {
+                            <input class="form-control" placeholder="Número da mesa" inputmode="numeric" maxlength="10" @bind="tableNumber" />
+                        }
+                        @if (fulfillment != FulfillmentType.DineIn)
+                        {
+                            <input class="form-control" placeholder="@(fulfillment == FulfillmentType.Delivery ? "Telefone com DDD" : "Telefone (opcional, para avisar no WhatsApp)")" inputmode="tel" @bind="phone" />
+                        }
+                        @if (fulfillment == FulfillmentType.Delivery)
+                        {
+                            <div class="row g-2">
+                                <div class="col-8"><input class="form-control" placeholder="Rua" @bind="address.Street" /></div>
+                                <div class="col-4"><input class="form-control" placeholder="Nº" @bind="address.Number" /></div>
+                                <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="address.Neighborhood" /></div>
+                                <div class="col-6"><input class="form-control" placeholder="Complemento" @bind="address.Complement" /></div>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="field-label mt-3">Pagamento</div>
+                    <div class="pay-options">
+                        <button class="@(payment == PaymentMethods.None ? "active" : "")" @onclick="() => payment = PaymentMethods.None">Depois</button>
+                        @foreach (var m in Formatting.Split(store.PaymentMethods))
+                        {
+                            <button class="@(payment == m ? "active" : "")" @onclick="() => payment = m">@Formatting.PaymentLabel(m)</button>
+                        }
+                    </div>
+                    @if (payment == PaymentMethods.Cash)
+                    {
+                        <input type="number" step="0.01" min="0" class="form-control mt-2" placeholder="Troco para quanto? (opcional)" @bind="changeFor" />
+                    }
+                    <input class="form-control mt-3" placeholder="Observações (opcional)" maxlength="500" @bind="notes" />
+
+                    <ErrorList Errors="errors" />
+                </div>
+                <div class="pos-ticket-foot">
+                    <div class="summary mb-2">
+                        @if (fulfillment == FulfillmentType.Delivery && store.DeliveryFee > 0)
+                        {
+                            <div><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
+                            <div><span>Entrega</span><span>@Formatting.Money(store.DeliveryFee)</span></div>
+                        }
+                        <div class="total @(fulfillment == FulfillmentType.Delivery && store.DeliveryFee > 0 ? "" : "border-0 mt-0 pt-0")"><span>Total</span><span>@Formatting.Money(Total)</span></div>
+                    </div>
+                    <button class="btn btn-primary btn-lg w-100 fs-6" disabled="@(ticket.Count == 0 || sending)" @onclick="Submit">
+                        @(sending ? "Lançando..." : "Lançar pedido")
+                    </button>
+                </div>
+            </aside>
+        </div>
+
+        @if (!showTicket)
+        {
+            <div class="pos-mobile-bar d-lg-none">
+                <button class="btn btn-primary btn-lg w-100 fs-6 d-flex justify-content-between" @onclick="() => showTicket = true">
+                    <span>Ver pedido (@ticket.Sum(i => i.Quantity))</span><span>@Formatting.Money(Total)</span>
+                </button>
+            </div>
+        }
+
+        @* ---------- Opções do produto ---------- *@
+        @if (editing is not null)
+        {
+            var p = editing.Product;
+            <div class="sheet-backdrop" @onclick="() => editing = null"></div>
+            <div class="sheet" role="dialog" aria-modal="true" aria-label="@p.Name">
+                <button class="sheet-close" @onclick="() => editing = null" aria-label="Fechar"><Icon Name="x" /></button>
+                <div class="sheet-body">
+                    <h3 class="sheet-title">@p.Name</h3>
+                    <div class="sheet-price">@Formatting.Money(p.Price)</div>
+                    @if (p.Addons.Count > 0)
+                    {
+                        <div class="option-group">
+                            <div class="option-title">Adicionais</div>
+                            @foreach (var a in p.Addons)
+                            {
+                                var qty = editing.Addons.GetValueOrDefault(a.Id);
+                                <div class="option-row">
+                                    <div><div class="fw-semibold">@a.Name</div><div class="option-sub">+ @Formatting.Money(a.Price)</div></div>
+                                    <div class="stepper">
+                                        <button disabled="@(qty == 0)" @onclick="() => editing.Addons[a.Id] = qty - 1" aria-label="Menos"><Icon Name="minus" Size="16" /></button>
+                                        <span>@qty</span>
+                                        <button disabled="@(qty >= a.MaxQuantity)" @onclick="() => editing.Addons[a.Id] = qty + 1" aria-label="Mais"><Icon Name="plus" Size="16" /></button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (p.Ingredients.Count > 0)
+                    {
+                        <div class="option-group">
+                            <div class="option-title">Ingredientes <small>desmarque para tirar</small></div>
+                            @foreach (var i in p.Ingredients)
+                            {
+                                var keep = !editing.RemovedIngredientIds.Contains(i.Id);
+                                <label class="option-row">
+                                    <span class="@(keep ? "" : "text-decoration-line-through text-muted")">@i.Name</span>
+                                    <input type="checkbox" class="form-check-input" checked="@keep" @onchange="() => ToggleIngredient(i.Id)" />
+                                </label>
+                            }
+                        </div>
+                    }
+                    <div class="option-group">
+                        <div class="option-title">Observação</div>
+                        <input class="form-control mt-2" maxlength="300" placeholder="Ex.: sem gelo" @bind="editing.Notes" />
+                    </div>
+                </div>
+                <div class="sheet-footer">
+                    <div class="stepper stepper-lg">
+                        <button disabled="@(editing.Quantity <= 1)" @onclick="() => editing.Quantity--" aria-label="Menos"><Icon Name="minus" /></button>
+                        <span>@editing.Quantity</span>
+                        <button disabled="@(editing.Quantity >= MaxQty(p, editing.Key))" @onclick="() => editing.Quantity++" aria-label="Mais"><Icon Name="plus" /></button>
+                    </div>
+                    <button class="btn-brand flex-grow-1" @onclick="ConfirmItem">
+                        <span>@(editingExisting ? "Atualizar" : "Adicionar")</span>
+                        <span>@Formatting.Money(editing.LineTotal)</span>
+                    </button>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private Store? store;
+    private string? loadError;
+    private string? search;
+    private Guid? category;
+
+    private List<CartItem> ticket = [];
+    private CartItem? editing;
+    private bool editingExisting;
+    private bool showTicket;
+
+    private FulfillmentType fulfillment = FulfillmentType.Pickup;
+    private string? customerName;
+    private string? tableNumber;
+    private string? phone;
+    private DeliveryAddress address = new();
+    private PaymentMethods payment = PaymentMethods.None;
+    private decimal? changeFor;
+    private string? notes;
+
+    private bool sending;
+    private IReadOnlyList<string>? errors;
+    private Order? placed;
+
+    private decimal Subtotal => ticket.Sum(i => i.LineTotal);
+    private decimal Total => Subtotal + (fulfillment == FulfillmentType.Delivery ? store!.DeliveryFee : 0m);
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        var info = await Stores.GetAsync(StoreId);
+        store = info is null ? null : await Stores.GetMenuAsync(info.Slug);
+        if (store is null) loadError = "A loja está inativa. Fale com o suporte para reativar.";
+        else if (store.Categories.Count == 0) loadError = "Cadastre produtos no Cardápio para lançar pedidos.";
+    }
+
+    private IEnumerable<Product> VisibleProducts()
+    {
+        var term = search?.Trim();
+        foreach (var c in store!.Categories)
+        {
+            if (category is not null && c.Id != category && string.IsNullOrEmpty(term)) continue;
+            foreach (var p in c.Products)
+                if (string.IsNullOrEmpty(term) || p.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase))
+                    yield return p;
+        }
+    }
+
+    /// <summary>Máximo da linha considerando o estoque já usado pelas outras linhas do mesmo produto.</summary>
+    private int MaxQty(Product p, Guid lineKey) => Math.Min(OrderService.MaxQuantityPerLine,
+        p.StockQuantity is { } stock ? stock - ticket.Where(i => i.Product.Id == p.Id && i.Key != lineKey).Sum(i => i.Quantity) : int.MaxValue);
+
+    private void Pick(Product p)
+    {
+        if (!p.IsAvailable) return;
+        // Sem opções: soma direto na linha simples do produto.
+        if (p.Addons.Count == 0 && p.Ingredients.Count == 0)
+        {
+            var line = ticket.FirstOrDefault(i => i.Product.Id == p.Id && string.IsNullOrEmpty(i.Notes));
+            if (line is null)
+            {
+                if (MaxQty(p, Guid.Empty) >= 1) ticket.Add(new CartItem { Product = p });
+            }
+            else if (line.Quantity < MaxQty(p, line.Key)) line.Quantity++;
+            return;
+        }
+        editingExisting = false;
+        editing = new CartItem { Product = p };
+    }
+
+    private void Edit(CartItem item)
+    {
+        editingExisting = true;
+        editing = new CartItem
+        {
+            Key = item.Key, Product = item.Product, Quantity = item.Quantity, Notes = item.Notes,
+            Addons = new(item.Addons), RemovedIngredientIds = [.. item.RemovedIngredientIds],
+        };
+    }
+
+    private void ToggleIngredient(Guid id)
+    {
+        if (!editing!.RemovedIngredientIds.Remove(id)) editing.RemovedIngredientIds.Add(id);
+    }
+
+    private void ConfirmItem()
+    {
+        if (editing is null || editing.Quantity < 1 || editing.Quantity > MaxQty(editing.Product, editing.Key)) return;
+        var index = ticket.FindIndex(i => i.Key == editing.Key);
+        if (index >= 0) ticket[index] = editing; else ticket.Add(editing);
+        editing = null;
+    }
+
+    private void ChangeQty(CartItem item, int delta)
+    {
+        item.Quantity += delta;
+        if (item.Quantity <= 0) ticket.Remove(item);
+    }
+
+    private async Task Submit()
+    {
+        sending = true;
+        errors = null;
+        var result = await OrderSvc.PlaceCounterOrderAsync(StoreId, new PlaceOrderRequest
+        {
+            CustomerName = customerName ?? "",
+            CustomerPhone = fulfillment == FulfillmentType.DineIn ? "" : phone ?? "",
+            Fulfillment = fulfillment,
+            Address = address,
+            TableNumber = tableNumber,
+            PaymentMethod = payment,
+            ChangeFor = payment == PaymentMethods.Cash ? changeFor : null,
+            Notes = notes,
+            Items = ticket.Select(i => i.ToLine()).ToList(),
+        });
+        sending = false;
+        if (!result.Succeeded)
+        {
+            errors = result.Errors;
+            showTicket = true;
+            return;
+        }
+        placed = result.Value!.Order;
+        // Recarrega o cardápio para refletir o estoque descontado.
+        store = await Stores.GetMenuAsync(store!.Slug) ?? store;
+    }
+
+    private void Reset()
+    {
+        ticket = [];
+        placed = null;
+        errors = null;
+        customerName = tableNumber = phone = notes = null;
+        address = new();
+        payment = PaymentMethods.None;
+        changeFor = null;
+        showTicket = false;
+    }
+
+    private static string DescribeFulfillment(Order o) => o.Fulfillment switch
+    {
+        FulfillmentType.DineIn => $"Mesa {o.TableNumber}",
+        FulfillmentType.Delivery => "Entrega",
+        _ => "Para levar",
+    };
+}

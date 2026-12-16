@@ -6,6 +6,8 @@ public class Order : Entity
     public int Number { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public OrderStatus Status { get; set; } = OrderStatus.Sent;
+    /// <summary>Onde o pedido foi feito: cardápio online ou lançado no painel.</summary>
+    public OrderOrigin Origin { get; set; }
 
     public string CustomerName { get; set; } = "";
     public string CustomerPhone { get; set; } = "";
@@ -75,4 +77,12 @@ public class OrderItemAddon : Entity
     public decimal UnitPrice { get; set; }
     /// <summary>Quantidade por unidade do item.</summary>
     public int Quantity { get; set; } = 1;
+}
+
+public enum OrderOrigin
+{
+    /// <summary>Cliente pediu pelo cardápio (link ou QR code).</summary>
+    Online = 0,
+    /// <summary>Atendente lançou no painel (balcão, mesa ou telefone).</summary>
+    Counter = 1,
 }

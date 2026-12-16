@@ -36,9 +36,12 @@
                     </div>
                 </div>
             </div>
-            <button class="btn @(store.IsOpen ? "btn-light" : "btn-primary")" @onclick="ToggleOpen" disabled="@busy">
+            <div class="d-flex gap-2">
+                <a class="btn btn-primary" href="/painel/pedidos/novo"><Icon Name="plus" Size="16" /> Novo pedido</a>
+                <button class="btn @(store.IsOpen ? "btn-light" : "btn-outline-primary")" @onclick="ToggleOpen" disabled="@busy">
                 @(store.IsOpen ? "Fechar a loja" : "Abrir a loja")
             </button>
+            </div>
         </div>
     </div>
 
