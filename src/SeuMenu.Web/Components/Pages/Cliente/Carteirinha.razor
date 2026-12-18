@@ -3,11 +3,11 @@
 @inject IConfiguration Config
 @inject IWebHostEnvironment Env
 
-<PageTitle>Minha carteirinha - SeuMenu</PageTitle>
+<PageTitle>Minha carteirinha - Menu-D</PageTitle>
 
 <div class="wallet-page">
     <header class="wallet-top">
-        <a class="bo-brand" href="/"><span class="bo-brand-mark"><Icon Name="menu-book" Size="16" /></span> SeuMenu</a>
+        <Brand />
         @if (customer is not null)
         {
             <form method="post" action="/carteirinha/sair" class="ms-auto">

@@ -1,10 +1,10 @@
-# Publicando o SeuMenu em uma VPS
+# Publicando o Menu-D em uma VPS
 
 O servidor roda três peças com Docker: o site, o banco PostgreSQL e o Caddy, que cuida do HTTPS sozinho.
 
 ## Antes de começar
 - **VPS** com Ubuntu 24.04 e, de preferência, 4 GB de RAM (com menos de 2 GB a montagem do site pode falhar). Um servidor no Brasil deixa o site mais rápido para os clientes.
-- **Domínio** com um registro DNS do tipo `A` apontando para o IP da VPS. Se existir um registro `AAAA`, ele precisa apontar para o IPv6 da mesma VPS; senão, apague-o.
+- **Domínio** `menu-d.com.br` com dois registros DNS do tipo `A` apontando para o IP da VPS: um com o nome em branco e outro com o nome `www`. Se existir um registro `AAAA`, ele precisa apontar para o IPv6 da mesma VPS; senão, apague-o.
 - Portas **80** e **443** liberadas no firewall do provedor, além da 22 (SSH).
 
 ## 1. Entrar no servidor e instalar o Docker
@@ -38,7 +38,7 @@ openssl rand -hex 24
 nano .env
 ```
 
-O `openssl` mostra uma senha aleatória: use-a em `DB_PASSWORD`. Preencha também `DOMAIN`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
+O `openssl` mostra uma senha aleatória: use-a em `DB_PASSWORD`. O `DOMAIN` já vem preenchido. Preencha também `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
 Para salvar no nano: `Ctrl+O`, `Enter`, `Ctrl+X`.
 
 Defina `DB_PASSWORD` e `ADMIN_PASSWORD` com calma: elas valem na primeira subida, e mudar o `.env` depois não troca as senhas já criadas.
@@ -50,7 +50,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-A primeira vez demora alguns minutos. Depois abra `https://SEU-DOMINIO/login` e entre com o e-mail e a senha de administrador.
+A primeira vez demora alguns minutos. Depois abra `https://menu-d.com.br/login` e entre com o e-mail e a senha de administrador.
 
 Se algo der errado, veja as mensagens:
 
@@ -60,7 +60,7 @@ docker compose logs --tail 50 caddy
 ```
 
 ## 5. Login com Google (carteirinha)
-No Google Cloud Console, adicione `https://SEU-DOMINIO/signin-google` aos redirecionamentos autorizados.
+No Google Cloud Console, adicione `https://menu-d.com.br/signin-google` aos redirecionamentos autorizados.
 Preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no `.env` e rode `docker compose up -d`.
 
 ## 6. Backup automático

@@ -1,4 +1,6 @@
-# SeuMenu
+# Menu-D
+
+Site: https://menu-d.com.br (no código e no repositório, o projeto mantém o nome interno `SeuMenu`)
 
 Plataforma white-label de cardápio digital: o cliente monta o pedido e ele chega pronto no WhatsApp da loja.
 
@@ -31,7 +33,7 @@ Testes: `dotnet test`
 ### Carteirinha de fidelidade (login com Google)
 O cliente entra em `/carteirinha` com o Google. Para ligar o login de verdade, crie um
 "ID do cliente OAuth" (tipo *Aplicativo da Web*) no Google Cloud Console, com o redirecionamento
-`https://SEU-DOMINIO/signin-google` (local: `http://localhost:5054/signin-google`), e guarde:
+`https://menu-d.com.br/signin-google` (local: `http://localhost:5054/signin-google`), e guarde:
 
 ```
 dotnet user-secrets set "Authentication:Google:ClientId" "..." --project src/SeuMenu.Web

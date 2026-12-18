@@ -1,0 +1,12 @@
+@* Marca da plataforma (símbolo + nome). Para mudar nome ou logo, altere só aqui e em wwwroot/logo-mark.svg. *@
+<a class="bo-brand @Class" href="@Href" aria-label="@Name">
+    <img class="bo-brand-mark" src="/logo-mark.svg" alt="" /><span>Menu<span class="bo-brand-d">-D</span></span>
+</a>
+
+@code {
+    public const string Name = "Menu-D";
+    public const string SiteUrl = "https://menu-d.com.br";
+
+    [Parameter] public string Href { get; set; } = "/";
+    [Parameter] public string? Class { get; set; }
+}
