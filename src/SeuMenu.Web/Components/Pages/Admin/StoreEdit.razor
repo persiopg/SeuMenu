@@ -4,7 +4,6 @@
 @layout BackofficeLayout
 @rendermode InteractiveServer
 @inject StoreService Stores
-@inject UserAdminService UserAdmin
 @inject IImageStorage Images
 @inject ImageStorageOptions StorageOptions
 @inject NavigationManager Nav
@@ -116,42 +115,15 @@ else
         <div class="col-lg-5">
             <div class="card">
                 <div class="card-body">
-                    <h2 class="card-title-sm mb-3">Acessos do lojista</h2>
+                    <h2 class="card-title-sm mb-3">Lojista</h2>
                     @if (isNew)
                     {
-                        <p class="text-muted small mb-0">Salve a loja para criar os acessos.</p>
+                        <p class="text-muted small mb-0">Salve a loja para criar os acessos e definir o vencimento.</p>
                     }
                     else
                     {
-                        <ErrorList Errors="userErrors" />
-                        @if (userMessage is not null) { <div class="alert alert-success py-2">@userMessage</div> }
-
-                        @foreach (var u in users)
-                        {
-                            <div class="border rounded p-2 mb-2">
-                                <div class="d-flex align-items-center">
-                                    <div class="me-auto">
-                                        <div class="fw-semibold">@u.FullName</div>
-                                        <div class="small text-muted">@u.Email</div>
-                                    </div>
-                                    @if (u.IsLocked) { <span class="badge text-bg-secondary me-2">Bloqueado</span> }
-                                    <button class="btn btn-sm btn-light" @onclick="() => ToggleBlock(u)">@(u.IsLocked ? "Desbloquear" : "Bloquear")</button>
-                                </div>
-                                <div class="input-group input-group-sm mt-2">
-                                    <input class="form-control" type="text" placeholder="Nova senha" @bind="resetPasswords[u.Id]" />
-                                    <button class="btn btn-light" @onclick="() => ResetPassword(u)">Redefinir senha</button>
-                                </div>
-                            </div>
-                        }
-
-                        <hr />
-                        <h3 class="card-title-sm">Novo acesso</h3>
-                        <div class="vstack gap-2">
-                            <input class="form-control" placeholder="Nome" @bind="newUser.Name" />
-                            <input class="form-control" placeholder="E-mail" type="email" @bind="newUser.Email" />
-                            <input class="form-control" placeholder="Senha inicial (mín. 8, com maiúscula, minúscula e número)" type="text" @bind="newUser.Password" />
-                            <button class="btn btn-primary" @onclick="CreateUser" disabled="@busy">Criar acesso</button>
-                        </div>
+                        <p class="text-muted small">Mensalidade, vencimento, contatos e acessos ao painel.</p>
+                        <a class="btn btn-light" href="/admin/lojistas/@store.Id"><Icon Name="users" Size="16" /> Gerenciar lojista</a>
                     }
                 </div>
             </div>
@@ -171,12 +143,6 @@ else
     private string? uploadError;
     private string? originalLogo;
 
-    private List<StoreUser> users = [];
-    private Dictionary<string, string> resetPasswords = [];
-    private IReadOnlyList<string>? userErrors;
-    private string? userMessage;
-    private (string Name, string Email, string Password) newUser;
-
     protected override async Task OnParametersSetAsync()
     {
         isNew = Id is null;
@@ -189,7 +155,6 @@ else
         if (store is null) { Nav.NotFound(); return; }
         slugTouched = true;
         originalLogo = store.LogoPath;
-        await LoadUsers();
     }
 
     private void SuggestSlug()
@@ -226,39 +191,5 @@ else
         originalLogo = store!.LogoPath;
         saved = true;
         if (isNew) Nav.NavigateTo($"/admin/lojas/{store.Id}");
-    }
-
-    private async Task LoadUsers()
-    {
-        users = await UserAdmin.ListByStoreAsync(store!.Id);
-        foreach (var u in users) resetPasswords.TryAdd(u.Id, "");
-    }
-
-    private async Task CreateUser()
-    {
-        busy = true; userMessage = null;
-        var result = await UserAdmin.CreateStoreUserAsync(store!.Id, newUser.Name ?? "", newUser.Email ?? "", newUser.Password ?? "");
-        busy = false;
-        userErrors = result.Errors;
-        if (!result.Succeeded) return;
-        userMessage = $"Acesso criado para {newUser.Email}.";
-        newUser = default;
-        await LoadUsers();
-    }
-
-    private async Task ResetPassword(StoreUser u)
-    {
-        userMessage = null;
-        var result = await UserAdmin.ResetPasswordAsync(u.Id, resetPasswords[u.Id]);
-        userErrors = result.Errors;
-        if (result.Succeeded) { userMessage = $"Senha de {u.Email} redefinida."; resetPasswords[u.Id] = ""; }
-    }
-
-    private async Task ToggleBlock(StoreUser u)
-    {
-        userMessage = null;
-        var result = await UserAdmin.SetBlockedAsync(u.Id, !u.IsLocked);
-        userErrors = result.Errors;
-        await LoadUsers();
     }
 }

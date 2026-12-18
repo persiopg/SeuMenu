@@ -1,0 +1,91 @@
+@page "/admin/lojistas"
+@attribute [Authorize(Roles = Roles.SuperAdmin)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inject BillingService BillingSvc
+
+<PageTitle>Lojistas - Menu-D Admin</PageTitle>
+
+<PageHeader Title="Lojistas" Subtitle="Mensalidades, contatos e acessos de cada loja." />
+
+@if (accounts is null)
+{
+    <p class="text-muted">Carregando...</p>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="trending" Size="20" /></div><div><div class="stat-label">Receita por mês</div><div class="stat-value">@Formatting.Money(MonthlyRevenue)</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="check" Size="20" /></div><div><div class="stat-label">Em dia</div><div class="stat-value">@(Count(BillingStatus.UpToDate) + Count(BillingStatus.DueSoon))</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="clock" Size="20" /></div><div><div class="stat-label">Atrasadas</div><div class="stat-value">@Count(BillingStatus.Overdue)</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="lock" Size="20" /></div><div><div class="stat-label">Pausadas</div><div class="stat-value">@Count(BillingStatus.Suspended)</div></div></div></div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <input class="form-control" style="max-width:320px" placeholder="Buscar loja, nome ou e-mail" aria-label="Buscar" @bind="search" @bind:event="oninput" />
+        <select class="form-select" style="max-width:240px" aria-label="Situação" @bind="filter">
+            <option value="">Todas as situações</option>
+            @foreach (var s in Enum.GetValues<BillingStatus>())
+            {
+                <option value="@s">@Billing.StatusLabel(s) (@Count(s))</option>
+            }
+        </select>
+    </div>
+
+    @if (Filtered.Count == 0)
+    {
+        <div class="section-card empty-state"><div class="icon-wrap"><Icon Name="users" Size="26" /></div><strong>Nenhum lojista encontrado</strong>@(accounts.Count == 0 ? "Crie a primeira loja em Lojas." : "Mude a busca ou a situação.")</div>
+    }
+    else
+    {
+        <div class="section-card p-0 overflow-hidden">
+            @foreach (var a in Filtered)
+            {
+                <a class="owner-row" href="/admin/lojistas/@a.Store.Id">
+                    <div class="owner-main">
+                        <strong>@a.Store.Name</strong> @if (!a.Store.IsActive) { <span class="badge badge-soft-muted">Loja inativa</span> }
+                        <div class="small text-muted text-truncate">@(a.Owners.Count == 0 ? "Sem acesso criado" : $"{a.Owners[0].Name} · {a.Owners[0].Email}{(a.Owners.Count > 1 ? $" +{a.Owners.Count - 1}" : "")}")</div>
+                    </div>
+                    <div class="owner-plan">
+                        <div>@Plans.Get(a.Store.Plan).Name @(a.Store.BillingCycle == BillingCycle.Yearly ? "anual" : "mensal")</div>
+                        <div class="small text-muted">@Formatting.Money(a.AmountDue)</div>
+                    </div>
+                    <div class="owner-due">
+                        <BillingBadge Status="a.Status" />
+                        @if (a.Store.NextDueDate is { } due) { <div class="small text-muted mt-1">@(due < BillingSvc.Today ? "Venceu" : "Vence") @Billing.DateText(due)</div> }
+                    </div>
+                    <Icon Name="chevron-right" Size="16" />
+                </a>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<StoreAccount>? accounts;
+    private string search = "";
+    private BillingStatus? filter;
+
+    protected override async Task OnInitializedAsync() => accounts = await BillingSvc.ListAccountsAsync();
+
+    private int Count(BillingStatus status) => accounts!.Count(a => a.Store.IsActive && a.Status == status);
+
+    /// <summary>Soma das lojas cobradas e não pausadas; o anual entra dividido por mês.</summary>
+    private decimal MonthlyRevenue => accounts!
+        .Where(a => a.Store.IsActive && a.Status is not (BillingStatus.NotBilled or BillingStatus.Suspended))
+        .Sum(a => Plans.Get(a.Store.Plan).PricePerMonth(a.Store.BillingCycle));
+
+    /// <summary>Quem precisa de atenção primeiro.</summary>
+    private List<StoreAccount> Filtered => accounts!
+        .Where(a => filter is null || (a.Store.IsActive && a.Status == filter))
+        .Where(a => string.IsNullOrWhiteSpace(search)
+            || Has(a.Store.Name) || a.Owners.Any(o => Has(o.Name) || Has(o.Email)))
+        .OrderByDescending(a => a.Store.IsActive)
+        .ThenByDescending(a => a.Status)
+        .ThenBy(a => a.Store.NextDueDate)
+        .ThenBy(a => a.Store.Name)
+        .ToList();
+
+    private bool Has(string text) => System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, search.Trim(),
+        System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace) >= 0;
+}

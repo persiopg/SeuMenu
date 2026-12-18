@@ -92,7 +92,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         var counter = origin == OrderOrigin.Counter;
         var dineIn = req.Fulfillment == FulfillmentType.DineIn;
         var errors = new List<string>();
-        if (!counter && !store.IsOpen) errors.Add("A loja está fechada no momento.");
+        var suspended = Billing.IsSuspended(store, clock.GetUtcNow());
+        if (counter && suspended) errors.Add("Os pedidos estão pausados por mensalidade em atraso. Veja Meu plano.");
+        if (!counter && (!store.IsOpen || suspended)) errors.Add("A loja está fechada no momento.");
         if (req.Items.Count == 0) errors.Add(counter ? "Adicione ao menos um produto." : "Seu carrinho está vazio.");
         if (string.IsNullOrWhiteSpace(req.CustomerName)) errors.Add("Informe seu nome.");
         // Telefone obrigatório só quando é preciso falar com o cliente: entrega, ou retirada pedida online.

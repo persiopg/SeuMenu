@@ -49,6 +49,8 @@ public class Store : Entity
     // Plano — somente SuperAdmin
     public StorePlan Plan { get; set; } = StorePlan.Essencial;
     public BillingCycle BillingCycle { get; set; }
+    /// <summary>Próximo vencimento da mensalidade. Null = loja sem cobrança (nunca é pausada).</summary>
+    public DateOnly? NextDueDate { get; set; }
 
     // Operação — o lojista gerencia
     /// <summary>Somente dígitos, com DDI. Ex.: 5511999999999.</summary>

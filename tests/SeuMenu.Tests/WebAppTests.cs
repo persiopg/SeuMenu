@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SeuMenu.Infrastructure.Data;
+using SeuMenu.Infrastructure.Services;
 
 namespace SeuMenu.Tests;
 
@@ -23,6 +24,8 @@ public class SeuMenuFactory : WebApplicationFactory<Program>
         // Os testes não usam o Google de verdade, mesmo que a máquina tenha as chaves no user-secrets.
         builder.UseSetting("Authentication:Google:ClientId", "");
         builder.UseSetting("Authentication:Google:ClientSecret", "");
+        // Nem mandam e-mail de verdade.
+        builder.UseSetting("Email:Host", "");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
@@ -95,6 +98,23 @@ public class WebAppTests(SeuMenuFactory factory) : IClassFixture<SeuMenuFactory>
         var admin = await client.GetAsync("/admin");
         Assert.Equal(HttpStatusCode.OK, admin.StatusCode);
         Assert.Contains("/zabala", await admin.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Admin_edits_the_owner_login()
+    {
+        using (var scope = factory.Services.CreateScope())
+        {
+            var admin = scope.ServiceProvider.GetRequiredService<UserAdminService>();
+            var store = (await scope.ServiceProvider.GetRequiredService<StoreService>().GetMenuAsync("zabala"))!;
+            var user = (await admin.CreateStoreUserAsync(store.Id, "Ana", "ana@antes.com", "Senha@123")).Value!;
+
+            Assert.False((await admin.UpdateAsync(user.Id, "Ana", "lojista@zabala.com")).Succeeded); // já usado
+            Assert.True((await admin.UpdateAsync(user.Id, "Ana Souza", "ana@depois.com")).Succeeded);
+        }
+
+        Assert.Equal(HttpStatusCode.OK, (await LoginAsync(Client(), "ana@antes.com", "Senha@123")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await LoginAsync(Client(), "ana@depois.com", "Senha@123")).StatusCode);
     }
 
     [Fact]

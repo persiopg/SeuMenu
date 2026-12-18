@@ -1,0 +1,14 @@
+<span class="badge @Css">@Billing.StatusLabel(Status)</span>
+
+@code {
+    [Parameter, EditorRequired] public BillingStatus Status { get; set; }
+
+    private string Css => Status switch
+    {
+        BillingStatus.UpToDate => "badge-soft-success",
+        BillingStatus.DueSoon => "badge-soft-info",
+        BillingStatus.Overdue => "badge-soft-warning",
+        BillingStatus.Suspended => "badge-soft-danger",
+        _ => "badge-soft-muted",
+    };
+}

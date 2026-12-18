@@ -1,0 +1,175 @@
+@page "/admin/lojistas/{Id:guid}"
+@attribute [Authorize(Roles = Roles.SuperAdmin)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inject BillingService BillingSvc
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(account?.Store.Name ?? "Lojista") - Menu-D Admin</PageTitle>
+
+<PageHeader Title="@account?.Store.Name" BackHref="/admin/lojistas" BackText="Lojistas">
+    <a class="btn btn-light" href="/admin/lojas/@Id"><Icon Name="edit" Size="16" /> Editar loja e plano</a>
+</PageHeader>
+
+@if (account is null)
+{
+    <p class="text-muted">Carregando...</p>
+}
+else
+{
+    var store = account.Store;
+    <ErrorList Errors="errors" />
+    @if (message is not null) { <div class="alert alert-success py-2" role="status">@message</div> }
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="section-card">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                    <h2 class="card-title-sm mb-0">Mensalidade</h2>
+                    <BillingBadge Status="account.Status" />
+                </div>
+                <div class="d-flex flex-wrap gap-4 mb-3">
+                    <div><div class="stat-label">Plano</div><div class="stat-value">@Plans.Get(store.Plan).Name <small>@(store.BillingCycle == BillingCycle.Yearly ? "anual" : "mensal")</small></div></div>
+                    <div><div class="stat-label">Valor da cobrança</div><div class="stat-value">@Formatting.Money(account.AmountDue)</div></div>
+                    <div><div class="stat-label">Vencimento</div><div class="stat-value">@(store.NextDueDate is { } d ? Billing.DateText(d) : "Não definido")</div></div>
+                </div>
+                @if (account.Status == BillingStatus.Overdue)
+                {
+                    <p class="small">Sem pagamento, os pedidos param em <strong>@Billing.DateText(Billing.SuspendsOn(store.NextDueDate!.Value))</strong>.</p>
+                }
+                else if (account.Status == BillingStatus.Suspended)
+                {
+                    <p class="small">A loja não está recebendo pedidos. Eles voltam assim que você registrar o pagamento.</p>
+                }
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-primary" @onclick="ReceiveAsync" disabled="@busy"><Icon Name="check" Size="16" /> Recebi @Formatting.Money(account.AmountDue)</button>
+                    <a class="btn btn-light" href="@BillingSvc.ChargeUrl(store, settings)" target="_blank" rel="noopener"><Icon Name="whatsapp" Size="16" /> Cobrar no WhatsApp</a>
+                    @if (BillingSvc.EmailEnabled && store.NextDueDate is not null)
+                    {
+                        <button class="btn btn-light" @onclick="SendEmailAsync" disabled="@busy"><Icon Name="mail" Size="16" /> Enviar e-mail</button>
+                    }
+                </div>
+                @if (!settings.HasPix)
+                {
+                    <p class="small text-muted mt-3 mb-0">A cobrança vai sem o Pix porque a chave não foi cadastrada. <a href="/admin/cobranca">Cadastrar chave</a></p>
+                }
+                @if (!BillingSvc.EmailEnabled)
+                {
+                    <p class="small text-muted mt-3 mb-0">O envio de e-mail ainda não foi configurado. <a href="/admin/cobranca">Ver como</a></p>
+                }
+
+                <hr />
+                <label class="form-label" for="due">Mudar vencimento</label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input id="due" type="date" class="form-control w-auto" min="@BillingSvc.Today.ToString("yyyy-MM-dd")" @bind="newDue" />
+                    <button class="btn btn-light" @onclick="SaveDueAsync" disabled="@busy">Salvar data</button>
+                </div>
+                <div class="form-text">Deixe em branco para não cobrar esta loja. Ela nunca é pausada sem vencimento.</div>
+            </div>
+
+            <div class="section-card">
+                <h2 class="card-title-sm mb-3">Pagamentos</h2>
+                @if (payments.Count == 0)
+                {
+                    <p class="small text-muted mb-0">Nenhum pagamento registrado.</p>
+                }
+                @foreach (var p in payments)
+                {
+                    <div class="history-row">
+                        <div>
+                            <strong>@Formatting.Money(p.Amount)</strong> <span class="small text-muted">@Plans.Get(p.Plan).Name @(p.BillingCycle == BillingCycle.Yearly ? "anual" : "mensal")</span>
+                            <div class="small text-muted">@Billing.BrazilTime(p.PaidAt).ToString("dd/MM/yyyy HH:mm") por @p.RecordedBy · vale até @Billing.DateText(p.NewDueDate)</div>
+                        </div>
+                        @if (p == payments[0])
+                        {
+                            <button class="btn btn-sm btn-ghost-danger" @onclick="() => UndoAsync(p)" disabled="@busy">Desfazer</button>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (notices.Count > 0)
+            {
+                <div class="section-card">
+                    <h2 class="card-title-sm mb-3">Avisos enviados por e-mail</h2>
+                    @foreach (var n in notices)
+                    {
+                        <div class="history-row">
+                            <div>
+                                <strong>@Billing.StatusLabel(n.Kind)</strong> <span class="small text-muted">vencimento @Billing.DateText(n.DueDate)</span>
+                                <div class="small text-muted">@Billing.BrazilTime(n.SentAt).ToString("dd/MM/yyyy HH:mm") para @n.SentTo</div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="col-lg-5">
+            <div class="section-card">
+                <h2 class="card-title-sm mb-3">Acessos do lojista</h2>
+                <StoreAccess StoreId="Id" />
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private StoreAccount? account;
+    private PlatformSettings settings = new();
+    private List<StorePayment> payments = [];
+    private List<BillingNotice> notices = [];
+    private DateOnly? newDue;
+    private bool busy;
+    private string? message;
+    private IReadOnlyList<string>? errors;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        settings = await BillingSvc.GetSettingsAsync();
+        await ReloadAsync();
+        if (account is null) Nav.NotFound();
+    }
+
+    private async Task ReloadAsync()
+    {
+        payments = await BillingSvc.ListPaymentsAsync(Id);
+        notices = await BillingSvc.ListNoticesAsync(Id);
+        account = await BillingSvc.GetAccountAsync(Id);
+        newDue = account?.Store.NextDueDate;
+    }
+
+    private async Task RunAsync<T>(Func<Task<Result<T>>> action, Func<T, string> done)
+    {
+        busy = true; message = null; errors = null;
+        var result = await action();
+        errors = result.Errors;
+        if (result.Succeeded) message = done(result.Value!);
+        await ReloadAsync();
+        busy = false;
+    }
+
+    private async Task ReceiveAsync()
+    {
+        var store = account!.Store;
+        if (!await JS.ConfirmAsync($"Confirmar que você recebeu {Formatting.Money(account.AmountDue)} da loja {store.Name}?")) return;
+        var by = (await AuthState!).User.GetDisplayName();
+        await RunAsync(() => BillingSvc.RecordPaymentAsync(Id, store.NextDueDate, by),
+            p => $"Pagamento registrado. Próximo vencimento: {Billing.DateText(p.NewDueDate)}.");
+    }
+
+    private async Task UndoAsync(StorePayment payment)
+    {
+        if (!await JS.ConfirmAsync($"Desfazer o pagamento de {Formatting.Money(payment.Amount)}? O vencimento volta ao que era antes.")) return;
+        await RunAsync(() => BillingSvc.UndoLastPaymentAsync(Id, payment.Id), _ => "Pagamento desfeito.");
+    }
+
+    private Task SaveDueAsync() => RunAsync(() => BillingSvc.SetDueDateAsync(Id, newDue), _ => "Vencimento salvo.");
+
+    private Task SendEmailAsync() => RunAsync(() => BillingSvc.SendNoticeAsync(Id), to => $"E-mail enviado para {to}.");
+}

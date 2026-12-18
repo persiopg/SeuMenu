@@ -37,6 +37,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<OrderStatusChange> OrderStatusChanges => Set<OrderStatusChange>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<LoyaltyStamp> LoyaltyStamps => Set<LoyaltyStamp>();
+    public DbSet<StorePayment> StorePayments => Set<StorePayment>();
+    public DbSet<BillingNotice> BillingNotices => Set<BillingNotice>();
+    public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -146,6 +149,30 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(c => c.Name).HasMaxLength(120);
             e.Property(c => c.Code).HasMaxLength(Loyalty.CodeLength);
             e.Ignore(c => c.FirstName);
+        });
+
+        b.Entity<StorePayment>(e =>
+        {
+            e.HasIndex(p => new { p.StoreId, p.PaidAt });
+            e.Property(p => p.RecordedBy).HasMaxLength(120);
+            e.HasOne<Store>().WithMany().HasForeignKey(p => p.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<BillingNotice>(e =>
+        {
+            e.HasIndex(n => new { n.StoreId, n.DueDate, n.Kind });
+            e.Property(n => n.SentTo).HasMaxLength(500);
+            e.HasOne<Store>().WithMany().HasForeignKey(n => n.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PlatformSettings>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.PixKey).HasMaxLength(77);
+            e.Property(s => s.PixName).HasMaxLength(60);
+            e.Property(s => s.PixCity).HasMaxLength(60);
+            e.Property(s => s.SupportWhatsApp).HasMaxLength(20);
+            e.Ignore(s => s.HasPix);
         });
 
         b.Entity<LoyaltyStamp>(e =>

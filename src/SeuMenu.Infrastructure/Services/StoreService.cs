@@ -4,8 +4,10 @@ using SeuMenu.Infrastructure.Data;
 
 namespace SeuMenu.Infrastructure.Services;
 
-public class StoreService(IDbContextFactory<AppDbContext> dbFactory)
+public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
     /// <summary>Cardápio público: loja ativa com categorias e produtos ativos.</summary>
     public async Task<Store?> GetMenuAsync(string slug, CancellationToken ct = default)
     {
@@ -14,6 +16,8 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory)
         var store = await db.Stores.AsNoTracking()
             .FirstOrDefaultAsync(s => s.Slug == normalized && s.IsActive, ct);
         if (store is null) return null;
+        // Mensalidade em atraso: o cliente vê a loja como fechada, sem expor o motivo.
+        if (Billing.IsSuspended(store, clock.GetUtcNow())) store.IsOpen = false;
 
         var categories = await db.Categories.AsNoTracking()
             .Where(c => c.StoreId == store.Id && c.IsActive)

@@ -14,7 +14,10 @@
                     @if (isAdmin)
                     {
                         <div class="bo-nav-label">Gestão</div>
-                        <NavLink class="bo-link" href="/admin" Match="NavLinkMatch.Prefix"><Icon Name="store" /> Lojas</NavLink>
+                        @foreach (var item in AdminNav)
+                        {
+                            <NavLink class="bo-link" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" /> @item.Label</NavLink>
+                        }
                     }
                     @if (isOwner)
                     {
@@ -48,6 +51,7 @@
                 </header>
 
                 <main class="bo-content">
+                    @if (isOwner && context.User.GetStoreId() is { } storeId) { <BillingBanner StoreId="storeId" /> }
                     @Body
                 </main>
 
@@ -63,7 +67,10 @@
                 else if (isAdmin)
                 {
                     <nav class="bo-tabbar">
-                        <NavLink class="bo-tab" href="/admin" Match="NavLinkMatch.Prefix"><Icon Name="store" Size="20" /> Lojas</NavLink>
+                        @foreach (var item in AdminNav)
+                        {
+                            <NavLink class="bo-tab" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" Size="20" /> @item.Short</NavLink>
+                        }
                     </nav>
                 }
             </div>
@@ -82,6 +89,13 @@
 
 @code {
     private sealed record NavItem(string Href, string Label, string Short, string Icon, NavLinkMatch Match = NavLinkMatch.Prefix, bool InTabbar = true);
+
+    private static readonly NavItem[] AdminNav =
+    [
+        new("/admin", "Lojas", "Lojas", "store", NavLinkMatch.All),
+        new("/admin/lojistas", "Lojistas", "Lojistas", "users"),
+        new("/admin/cobranca", "Cobrança e suporte", "Cobrança", "wallet"),
+    ];
 
     private static readonly NavItem[] OwnerNav =
     [

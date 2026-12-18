@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218180906_PlanosDasLojas";
+    public override string LastMigrationId => "20261218183421_MensalidadeDasLojas";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -158,6 +158,36 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("UserId", "LoginProvider", "Name");
 
                 b.ToTable("AspNetUserTokens");
+            });
+
+        modelBuilder.Entity("SeuMenu.Domain.BillingNotice", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateOnly>("DueDate")
+                    .HasColumnType("date");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("SentAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("SentTo")
+                    .IsRequired()
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StoreId", "DueDate", "Kind");
+
+                b.ToTable("BillingNotices");
             });
 
         modelBuilder.Entity("SeuMenu.Domain.Category", b =>
@@ -446,6 +476,32 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("OrderStatusChanges");
             });
 
+        modelBuilder.Entity("SeuMenu.Domain.PlatformSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("PixCity")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)");
+
+                b.Property<string>("PixKey")
+                    .HasMaxLength(77)
+                    .HasColumnType("character varying(77)");
+
+                b.Property<string>("PixName")
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)");
+
+                b.Property<string>("SupportWhatsApp")
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)");
+
+                b.HasKey("Id");
+
+                b.ToTable("PlatformSettings");
+            });
+
         modelBuilder.Entity("SeuMenu.Domain.Product", b =>
             {
                 b.Property<Guid>("Id")
@@ -621,6 +677,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(120)
                     .HasColumnType("character varying(120)");
 
+                b.Property<DateOnly?>("NextDueDate")
+                    .HasColumnType("date");
+
                 b.Property<string>("OpeningHours")
                     .HasMaxLength(250)
                     .HasColumnType("character varying(250)");
@@ -670,6 +729,46 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Stores");
+            });
+
+        modelBuilder.Entity("SeuMenu.Domain.StorePayment", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<decimal>("Amount")
+                    .HasPrecision(10, 2)
+                    .HasColumnType("numeric(10,2)");
+
+                b.Property<int>("BillingCycle")
+                    .HasColumnType("integer");
+
+                b.Property<DateOnly>("NewDueDate")
+                    .HasColumnType("date");
+
+                b.Property<DateTimeOffset>("PaidAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Plan")
+                    .HasColumnType("integer");
+
+                b.Property<DateOnly?>("PreviousDueDate")
+                    .HasColumnType("date");
+
+                b.Property<string>("RecordedBy")
+                    .IsRequired()
+                    .HasMaxLength(120)
+                    .HasColumnType("character varying(120)");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("StoreId", "PaidAt");
+
+                b.ToTable("StorePayments");
             });
 
         modelBuilder.Entity("SeuMenu.Infrastructure.Data.ApplicationUser", b =>
@@ -793,6 +892,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("SeuMenu.Infrastructure.Data.ApplicationUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("SeuMenu.Domain.BillingNotice", b =>
+            {
+                b.HasOne("SeuMenu.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
@@ -935,6 +1043,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("SeuMenu.Domain.Product", null)
                     .WithMany("Ingredients")
                     .HasForeignKey("ProductId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("SeuMenu.Domain.StorePayment", b =>
+            {
+                b.HasOne("SeuMenu.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

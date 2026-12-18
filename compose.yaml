@@ -26,6 +26,11 @@ services:
       SuperAdmin__Password: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD no arquivo .env}
       Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
       Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Email__Host: ${EMAIL_HOST:-}
+      Email__User: ${EMAIL_USER:-}
+      Email__From: ${EMAIL_FROM:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
+      Email__SiteUrl: https://${DOMAIN}
       Storage__RootPath: /data/uploads
       DataProtection__KeysPath: /data/keys
     volumes:

@@ -3,34 +3,90 @@
 @layout BackofficeLayout
 @rendermode InteractiveServer
 @inherits StorePageBase
-@inject StoreService Stores
+@using QRCoder
+@inject BillingService BillingSvc
 @inject CatalogService Catalog
+@inject IJSRuntime JS
 
 <PageTitle>Meu plano - Painel</PageTitle>
 
-<PageHeader Title="Meu plano" Subtitle="O que está incluído na sua assinatura." />
+<PageHeader Title="Meu plano" Subtitle="Sua assinatura e o pagamento da mensalidade." />
 
-@if (store is not null)
+@if (account is not null)
 {
+    var store = account.Store;
     var plan = Plans.Get(store.Plan);
     <div class="section-card mb-4">
         <div class="d-flex flex-wrap gap-4">
             <div><div class="stat-label">Plano atual</div><div class="stat-value">@plan.Name</div></div>
             <div><div class="stat-label">@(store.BillingCycle == BillingCycle.Yearly ? "Plano anual" : "Plano mensal")</div><div class="stat-value">R$ @plan.PricePerMonth(store.BillingCycle).ToString("0") <small>por mês</small></div></div>
             <div><div class="stat-label">Produtos visíveis</div><div class="stat-value">@visibleProducts <small>@(plan.MaxProducts is { } max ? $"de {max}" : "sem limite")</small></div></div>
+            @if (store.NextDueDate is { } due)
+            {
+                <div><div class="stat-label">@(due < BillingSvc.Today ? "Venceu em" : "Próximo vencimento")</div><div class="stat-value">@Billing.DateText(due)</div></div>
+            }
         </div>
     </div>
+
+    @if (account.Status != BillingStatus.NotBilled)
+    {
+        <div class="section-card mb-4">
+            <h2 class="card-title-sm mb-3">Pagar @Formatting.Money(account.AmountDue) com Pix</h2>
+            @if (pix is null)
+            {
+                <p class="small text-muted mb-0">Para pagar, fale com o suporte Menu-D.</p>
+            }
+            else
+            {
+                <div class="pix-pay">
+                    <div class="pix-qr" role="img" aria-label="QR code do Pix">@((MarkupString)Qr(pix))</div>
+                    <div class="flex-grow-1" style="min-width:0">
+                        <p class="mb-2">Aponte a câmera do app do banco para o QR code ou copie o código:</p>
+                        <code class="pix-code">@pix</code>
+                        <button class="btn btn-primary mt-2" @onclick="CopyAsync"><Icon Name="@(copied ? "check" : "copy")" Size="16" /> @(copied ? "Copiado" : "Copiar código Pix")</button>
+                        <p class="small text-muted mt-3 mb-0">Confirmamos o pagamento manualmente, e isso pode levar algumas horas. Pagar antes do vencimento não perde dias.</p>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
     <PlanCards Current="store.Plan" />
-    <p class="small text-muted mt-3">Para mudar de plano, fale com o suporte Menu-D.</p>
+    <p class="mt-3">
+        Para mudar de plano ou tirar dúvidas,
+        @if (settings.SupportWhatsApp is { } support)
+        {
+            <a href="https://wa.me/@support?text=@Uri.EscapeDataString($"Olá! Sou da loja {store.Name}.")" target="_blank" rel="noopener">chame o suporte no WhatsApp</a><text>.</text>
+        }
+        else
+        {
+            <text>fale com o suporte Menu-D.</text>
+        }
+    </p>
 }
 
 @code {
-    private Store? store;
+    private StoreAccount? account;
+    private PlatformSettings settings = new();
+    private string? pix;
     private int visibleProducts;
+    private bool copied;
 
     protected override async Task OnStoreInitializedAsync()
     {
         visibleProducts = await Catalog.CountVisibleProductsAsync(StoreId);
-        store = await Stores.GetAsync(StoreId);
+        settings = await BillingSvc.GetSettingsAsync();
+        var loaded = await BillingSvc.GetAccountAsync(StoreId);
+        if (loaded is not null) pix = BillingService.PixFor(loaded.Store, settings);
+        account = loaded;
+    }
+
+    private async Task CopyAsync() => copied = await JS.TryInvokeAsync<bool>("seuMenu.copy", pix);
+
+    private static string Qr(string text)
+    {
+        using var generator = new QRCodeGenerator();
+        using var data = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
+        return new SvgQRCode(data).GetGraphic(10, "#111827", "#ffffff", drawQuietZones: true, sizingMode: SvgQRCode.SizingMode.ViewBoxAttribute);
     }
 }

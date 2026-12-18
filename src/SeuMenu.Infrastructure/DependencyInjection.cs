@@ -24,7 +24,10 @@ public static class DependencyInjection
         services.AddScoped<OrderService>();
         services.AddScoped<UserAdminService>();
         services.AddScoped<LoyaltyService>();
+        services.AddScoped<BillingService>();
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton(config.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions());
+        services.AddSingleton<IMailer, SmtpMailer>();
 
         var storage = config.GetSection("Storage").Get<ImageStorageOptions>() ?? new ImageStorageOptions();
         if (!Path.IsPathRooted(storage.RootPath))

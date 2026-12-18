@@ -1,0 +1,115 @@
+@* SuperAdmin: logins de uma loja (criar, editar, bloquear e trocar senha). *@
+@inject UserAdminService UserAdmin
+
+<ErrorList Errors="errors" />
+@if (message is not null) { <div class="alert alert-success py-2" role="status">@message</div> }
+
+@foreach (var u in users)
+{
+    <div class="border rounded p-2 mb-2">
+        @if (editing == u.Id)
+        {
+            <div class="vstack gap-2">
+                <input class="form-control form-control-sm" aria-label="Nome" maxlength="120" @bind="editName" />
+                <input class="form-control form-control-sm" aria-label="E-mail" type="email" @bind="editEmail" />
+                <div class="form-text mt-0">O e-mail é também o login e recebe os avisos.</div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-primary" @onclick="() => SaveEdit(u)" disabled="@busy">Salvar</button>
+                    <button class="btn btn-sm btn-light" @onclick="() => editing = null">Cancelar</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="d-flex align-items-center gap-1">
+                <div class="me-auto" style="min-width:0">
+                    <div class="fw-semibold">@u.FullName @if (u.IsLocked) { <span class="badge badge-soft-danger">Bloqueado</span> }</div>
+                    <div class="small text-muted text-break">@u.Email</div>
+                </div>
+                <button class="btn btn-sm btn-icon btn-light" title="Editar nome e e-mail" aria-label="Editar nome e e-mail" @onclick="() => StartEdit(u)"><Icon Name="edit" Size="14" /></button>
+                <button class="btn btn-sm btn-light" @onclick="() => ToggleBlock(u)">@(u.IsLocked ? "Desbloquear" : "Bloquear")</button>
+            </div>
+            <div class="input-group input-group-sm mt-2">
+                <input class="form-control" type="text" placeholder="Nova senha" aria-label="Nova senha" autocomplete="off" @bind="resetPasswords[u.Id]" />
+                <button class="btn btn-light" @onclick="() => ResetPassword(u)">Redefinir senha</button>
+            </div>
+        }
+    </div>
+}
+
+<hr />
+<h3 class="card-title-sm">Novo acesso</h3>
+<div class="vstack gap-2">
+    <input class="form-control" placeholder="Nome" aria-label="Nome" maxlength="120" @bind="newUser.Name" />
+    <input class="form-control" placeholder="E-mail" aria-label="E-mail" type="email" @bind="newUser.Email" />
+    <input class="form-control" placeholder="Senha inicial" aria-label="Senha inicial" type="text" autocomplete="off" @bind="newUser.Password" />
+    <div class="form-text mt-0">Mínimo de 8, com maiúscula, minúscula e número.</div>
+    <button class="btn btn-primary" @onclick="CreateUser" disabled="@busy">Criar acesso</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid StoreId { get; set; }
+
+    private List<StoreUser> users = [];
+    private readonly Dictionary<string, string> resetPasswords = [];
+    private IReadOnlyList<string>? errors;
+    private string? message;
+    private string? editing;
+    private string editName = "";
+    private string editEmail = "";
+    private bool busy;
+    private (string Name, string Email, string Password) newUser;
+
+    protected override Task OnInitializedAsync() => LoadUsers();
+
+    private async Task LoadUsers()
+    {
+        var list = await UserAdmin.ListByStoreAsync(StoreId);
+        foreach (var u in list) resetPasswords.TryAdd(u.Id, "");
+        users = list;
+    }
+
+    private void StartEdit(StoreUser u)
+    {
+        (editing, editName, editEmail, message, errors) = (u.Id, u.FullName, u.Email, null, null);
+    }
+
+    private async Task SaveEdit(StoreUser u)
+    {
+        busy = true; message = null;
+        var result = await UserAdmin.UpdateAsync(u.Id, editName, editEmail);
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+        editing = null;
+        message = "Acesso atualizado.";
+        await LoadUsers();
+    }
+
+    private async Task CreateUser()
+    {
+        busy = true; message = null;
+        var result = await UserAdmin.CreateStoreUserAsync(StoreId, newUser.Name ?? "", newUser.Email ?? "", newUser.Password ?? "");
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+        message = $"Acesso criado para {newUser.Email}.";
+        newUser = default;
+        await LoadUsers();
+    }
+
+    private async Task ResetPassword(StoreUser u)
+    {
+        message = null;
+        var result = await UserAdmin.ResetPasswordAsync(u.Id, resetPasswords[u.Id]);
+        errors = result.Errors;
+        if (result.Succeeded) { message = $"Senha de {u.Email} redefinida."; resetPasswords[u.Id] = ""; }
+    }
+
+    private async Task ToggleBlock(StoreUser u)
+    {
+        message = null;
+        errors = (await UserAdmin.SetBlockedAsync(u.Id, !u.IsLocked)).Errors;
+        await LoadUsers();
+    }
+}

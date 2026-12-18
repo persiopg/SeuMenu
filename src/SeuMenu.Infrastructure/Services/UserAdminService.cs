@@ -37,6 +37,17 @@ public class UserAdminService(UserManager<ApplicationUser> users)
         return Result<StoreUser>.Ok(new StoreUser(user.Id, user.FullName, email, false));
     }
 
+    public async Task<Result<bool>> UpdateAsync(string userId, string fullName, string email)
+    {
+        if (string.IsNullOrWhiteSpace(fullName)) return Result<bool>.Fail("Informe o nome.");
+        var user = await users.FindByIdAsync(userId);
+        if (user is null) return Result<bool>.Fail("Usuário não encontrado.");
+        user.FullName = fullName.Trim();
+        user.Email = user.UserName = (email ?? "").Trim(); // o e-mail é também o login
+        var result = await users.UpdateAsync(user);
+        return result.Succeeded ? Result<bool>.Ok(true) : Result<bool>.Fail(Describe(result).Distinct());
+    }
+
     public async Task<Result<bool>> ResetPasswordAsync(string userId, string newPassword)
     {
         var user = await users.FindByIdAsync(userId);

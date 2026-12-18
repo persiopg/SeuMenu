@@ -1,0 +1,27 @@
+@* Aviso de mensalidade no topo do painel do lojista. Não aparece quando está em dia. *@
+@inject BillingService BillingSvc
+
+@if (account is { Store.NextDueDate: { } due } && Text(due) is { } text)
+{
+    <div class="billing-banner @(account.Status == BillingStatus.DueSoon ? "soon" : account.Status == BillingStatus.Suspended ? "stopped" : "")" role="status">
+        <Icon Name="clock" Size="18" />
+        <span>@text <a href="/painel/plano">Ver pagamento</a></span>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid StoreId { get; set; }
+
+    private StoreAccount? account;
+
+    protected override async Task OnParametersSetAsync() => account = await BillingSvc.GetAccountAsync(StoreId);
+
+    private string? Text(DateOnly due) => account!.Status switch
+    {
+        BillingStatus.DueSoon when due == BillingSvc.Today => "Sua mensalidade vence hoje.",
+        BillingStatus.DueSoon => $"Sua mensalidade vence em {Billing.DateText(due)}.",
+        BillingStatus.Overdue => $"Mensalidade vencida em {Billing.DateText(due)}. Sem o pagamento, os pedidos param em {Billing.DateText(Billing.SuspendsOn(due))}.",
+        BillingStatus.Suspended => $"Pedidos pausados: a mensalidade venceu em {Billing.DateText(due)}.",
+        _ => null,
+    };
+}

@@ -1,0 +1,112 @@
+@page "/admin/cobranca"
+@attribute [Authorize(Roles = Roles.SuperAdmin)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inject BillingService BillingSvc
+
+<PageTitle>Cobrança e suporte - Menu-D Admin</PageTitle>
+
+<PageHeader Title="Cobrança e suporte" Subtitle="O Pix que os lojistas pagam, o WhatsApp de suporte e os e-mails." />
+
+@if (settings is not null)
+{
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="section-card">
+                <ErrorList Errors="errors" />
+                @if (saved) { <div class="alert alert-success py-2" role="status">Salvo.</div> }
+                <h2 class="card-title-sm mb-3">Pix para receber</h2>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label" for="pixkey">Chave Pix</label>
+                        <input id="pixkey" class="form-control" maxlength="100" autocomplete="off" @bind="settings.PixKey" />
+                        <div class="form-text">Os lojistas veem esta chave: prefira a aleatória ou o CNPJ. Celular vai com o DDD entre parênteses.</div>
+                    </div>
+                    <div class="col-sm-7">
+                        <label class="form-label" for="pixname">Nome de quem recebe</label>
+                        <input id="pixname" class="form-control" maxlength="60" @bind="settings.PixName" />
+                    </div>
+                    <div class="col-sm-5">
+                        <label class="form-label" for="pixcity">Cidade</label>
+                        <input id="pixcity" class="form-control" maxlength="60" @bind="settings.PixCity" />
+                    </div>
+                </div>
+                <h2 class="card-title-sm mt-4 mb-3">Suporte</h2>
+                <label class="form-label" for="support">WhatsApp do suporte</label>
+                <input id="support" class="form-control" inputmode="tel" maxlength="20" placeholder="(16) 99999-9999" @bind="settings.SupportWhatsApp" />
+                <div class="form-text">Aparece para o lojista em Meu plano.</div>
+                <button class="btn btn-primary mt-3" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="section-card">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <h2 class="card-title-sm mb-0">E-mail</h2>
+                    <span class="badge @(BillingSvc.EmailEnabled ? "badge-soft-success" : "badge-soft-muted")">@(BillingSvc.EmailEnabled ? "Configurado" : "Não configurado")</span>
+                </div>
+                <p class="small text-muted">O lojista recebe sozinho:</p>
+                <ul class="small text-muted ps-3">
+                    <li>@Billing.ReminderDays dias antes do vencimento</li>
+                    <li>No dia seguinte ao vencimento, se não pagou</li>
+                    <li>Quando os pedidos são pausados, depois de @Billing.GraceDays dias de atraso</li>
+                    <li>Quando você registra o pagamento</li>
+                </ul>
+                @if (BillingSvc.EmailEnabled)
+                {
+                    <ErrorList Errors="testErrors" />
+                    @if (testSent) { <div class="alert alert-success py-2" role="status">Enviado. Confira também o spam.</div> }
+                    <label class="form-label" for="testto">Enviar um teste para</label>
+                    <div class="d-flex gap-2">
+                        <input id="testto" type="email" class="form-control" @bind="testTo" />
+                        <button class="btn btn-light" @onclick="TestAsync" disabled="@busy">Enviar</button>
+                    </div>
+                }
+                else
+                {
+                    <p class="small mb-0">A conta de envio é configurada no servidor, por causa da senha. O passo a passo está em <strong>docs/email.md</strong>.</p>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private PlatformSettings? settings;
+    private bool busy;
+    private bool saved;
+    private bool testSent;
+    private string? testTo;
+    private IReadOnlyList<string>? errors;
+    private IReadOnlyList<string>? testErrors;
+
+    protected override async Task OnInitializedAsync()
+    {
+        testTo = (await AuthState!).User.FindFirst(ClaimTypes.Email)?.Value;
+        settings = await BillingSvc.GetSettingsAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true; saved = false;
+        var result = await BillingSvc.SaveSettingsAsync(settings!);
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+        settings = result.Value;
+        saved = true;
+    }
+
+    private async Task TestAsync()
+    {
+        testSent = false;
+        if (string.IsNullOrWhiteSpace(testTo)) { testErrors = ["Informe um e-mail."]; return; }
+        busy = true;
+        var result = await BillingSvc.SendTestAsync(testTo.Trim());
+        busy = false;
+        testErrors = result.Errors;
+        testSent = result.Succeeded;
+    }
+}

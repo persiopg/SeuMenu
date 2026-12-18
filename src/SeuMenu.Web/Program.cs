@@ -13,6 +13,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.ContentRootPath);
+builder.Services.AddHostedService<BillingReminderWorker>();
 // Consulta de CEP (ViaCEP) para preencher o endereço de entrega.
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<SeuMenu.Infrastructure.Services.CepService>(c => c.BaseAddress = new Uri(SeuMenu.Infrastructure.Services.CepService.BaseUrl));
