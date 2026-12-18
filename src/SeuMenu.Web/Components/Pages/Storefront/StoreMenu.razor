@@ -33,13 +33,15 @@
                 {
                     <div class="sf-logo-fallback" aria-hidden="true">@store.Name[..1].ToUpperInvariant()</div>
                 }
-                <div class="sf-store-info">
+                <div class="sf-store-head">
                     @if (dineIn)
                     {
                         <div class="sf-table"><Icon Name="hash" Size="14" />@(tableNumber is null ? "Consumo no local" : $"Mesa {tableNumber}")</div>
                     }
                     <h1 class="sf-name">@store.Name</h1>
                     @if (!string.IsNullOrEmpty(store.Description)) { <div class="sf-desc">@store.Description</div> }
+                </div>
+                <div class="sf-store-info">
                     <div class="sf-chips">
                         <span class="sf-chip @(store.IsOpen ? "open" : "closed")"><span class="dot"></span>@(store.IsOpen ? "Aberto agora" : "Fechado")</span>
                         @if (!string.IsNullOrEmpty(store.OpeningHours))
@@ -57,6 +59,11 @@
                         @if (!dineIn && store.MinimumOrder > 0)
                         {
                             <span class="sf-chip"><Icon Name="bag" Size="14" />Mínimo @Formatting.Money(store.MinimumOrder)</span>
+                        }
+                        @if (!LoyaltyOn && lostStamps > 0)
+                        {
+                            @* Programa encerrado: só o atalho; a explicação fica na carteirinha. *@
+                            <a class="sf-chip sf-chip-link" href="/carteirinha" data-enhance-nav="false"><Icon Name="gift" Size="14" />Minha carteirinha<Icon Name="chevron-right" Size="12" /></a>
                         }
                     </div>
                     @if (LoyaltyOn)
@@ -76,17 +83,13 @@
                                 {
                                     <text>Sua carteirinha: <strong>@loyaltyCard.Stamps de @loyaltyCard.Required selos</strong></text>
                                 }
+                                @if (store.LoyaltyEndsAt is { } endsAt)
+                                {
+                                    <span class="sf-loyalty-until">Válida até @Domain.Loyalty.LastDayText(endsAt)</span>
+                                }
                             </span>
                             <Icon Name="chevron-right" Size="14" Class="ms-auto" />
                         </a>
-                        @if (store.LoyaltyEndsAt is { } endsAt)
-                        {
-                            <div class="loyalty-alert"><Icon Name="clock" Size="16" /><span><strong>A carteirinha desta loja termina em @Domain.Loyalty.LastDayText(endsAt).</strong> Use seus selos até lá.</span></div>
-                        }
-                    }
-                    else if (lostStamps > 0)
-                    {
-                        <div class="loyalty-alert ended"><Icon Name="clock" Size="16" /><span><strong>A loja encerrou a carteirinha.</strong> Seus selos não podem ser usados. <a href="/carteirinha" data-enhance-nav="false">Ver detalhes</a></span></div>
                     }
                 </div>
             </div>
