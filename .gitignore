@@ -488,3 +488,6 @@ $RECYCLE.BIN/
 
 # Uploads locais (logos/fotos)
 App_Data/
+
+# Backups da VPS (deploy/backup.sh)
+/backups/

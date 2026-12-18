@@ -43,6 +43,9 @@ em produção o login fica indisponível.
 
 Nova migration: `dotnet ef migrations add Nome -p src/SeuMenu.Infrastructure -s src/SeuMenu.Web -o Data/Migrations`
 
+## Publicando em uma VPS
+Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL + HTTPS automático).
+
 ## Regras importantes
 - Preços e estoque **sempre** recalculados no servidor; o navegador só manda IDs e quantidades.
 - O pedido desconta estoque na hora; cancelar no painel devolve.

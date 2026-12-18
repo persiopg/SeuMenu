@@ -1,0 +1,10 @@
+.git
+.vs
+.vscode
+tests
+**/bin
+**/obj
+**/App_Data
+**/*.user
+**/.env*
+backups

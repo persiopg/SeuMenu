@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.FileProviders;
 using SeuMenu.Infrastructure;
@@ -15,6 +16,13 @@ builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.Co
 // Consulta de CEP (ViaCEP) para preencher o endereço de entrega.
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<SeuMenu.Infrastructure.Services.CepService>(c => c.BaseAddress = new Uri(SeuMenu.Infrastructure.Services.CepService.BaseUrl));
+
+// Chaves que protegem os cookies de login. No servidor ficam em disco permanente; sem isso,
+// cada atualização do site desconectaria todo mundo.
+if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
+    builder.Services.AddDataProtection()
+        .SetApplicationName("SeuMenu")
+        .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
 // Autenticação: cookies do ASP.NET Identity. Não há cadastro público: só o SuperAdmin cria usuários.
 builder.Services.AddCascadingAuthenticationState();

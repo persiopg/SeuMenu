@@ -1,0 +1,57 @@
+# Produção em uma VPS. Passo a passo: docs/vps.md
+name: seumenu
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?defina DOMAIN no arquivo .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=seumenu;Username=seumenu;Password=${DB_PASSWORD:?defina DB_PASSWORD no arquivo .env}"
+      SuperAdmin__Email: ${ADMIN_EMAIL:?defina ADMIN_EMAIL no arquivo .env}
+      SuperAdmin__Password: ${ADMIN_PASSWORD:?defina ADMIN_PASSWORD no arquivo .env}
+      Authentication__Google__ClientId: ${GOOGLE_CLIENT_ID:-}
+      Authentication__Google__ClientSecret: ${GOOGLE_CLIENT_SECRET:-}
+      Storage__RootPath: /data/uploads
+      DataProtection__KeysPath: /data/keys
+    volumes:
+      - web_data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Sem "ports": o banco só é acessível de dentro do servidor.
+  db:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: seumenu
+      POSTGRES_USER: seumenu
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no arquivo .env}
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U seumenu -d seumenu"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  caddy_data:
+  caddy_config:
+  web_data:
+  db_data:
