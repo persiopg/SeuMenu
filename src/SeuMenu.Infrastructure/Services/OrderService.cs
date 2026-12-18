@@ -239,7 +239,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
     /// <summary>Liga o pedido à carteirinha e, se pedido, usa o prêmio. Retorna a mensagem de erro, se houver.</summary>
     private async Task<string?> ApplyLoyaltyAsync(AppDbContext db, Store store, Order order, PlaceOrderRequest req, bool counter, CancellationToken ct)
     {
-        if (!store.LoyaltyEnabled)
+        if (!store.LoyaltyActiveAt(clock.GetUtcNow()))
             return req.UseReward ? "Esta loja não tem carteirinha de fidelidade ativa." : null;
 
         Guid? customerId = null;

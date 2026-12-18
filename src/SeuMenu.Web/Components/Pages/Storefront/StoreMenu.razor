@@ -79,6 +79,14 @@
                             </span>
                             <Icon Name="chevron-right" Size="14" Class="ms-auto" />
                         </a>
+                        @if (store.LoyaltyEndsAt is { } endsAt)
+                        {
+                            <div class="loyalty-alert"><Icon Name="clock" Size="16" /><span><strong>A carteirinha desta loja termina em @Domain.Loyalty.LastDayText(endsAt).</strong> Use seus selos até lá.</span></div>
+                        }
+                    }
+                    else if (lostStamps > 0)
+                    {
+                        <div class="loyalty-alert ended"><Icon Name="clock" Size="16" /><span><strong>A loja encerrou a carteirinha.</strong> Seus selos não podem ser usados. <a href="/carteirinha" data-enhance-nav="false">Ver detalhes</a></span></div>
                     }
                 </div>
             </div>
@@ -361,7 +369,7 @@
                         {
                             <div class="mt-2">
                                 <label class="field-label">Troco para quanto? <span class="fw-normal text-muted">(deixe vazio se não precisar)</span></label>
-                                <input type="number" step="0.01" min="0" class="form-control" @bind="changeFor" />
+                                <MoneyInput aria-label="Troco para quanto?" @bind-Value="changeFor" />
                             </div>
                         }
                         @if (payment == PaymentMethods.Pix && !string.IsNullOrEmpty(store.PixKey))
@@ -474,7 +482,9 @@
     // Carteirinha: cartão do cliente logado (null = visitante).
     private LoyaltyCard? loyaltyCard;
     private bool useReward;
-    private bool LoyaltyOn => store is { LoyaltyEnabled: true, LoyaltyReward.Length: > 0 };
+    private bool LoyaltyOn => store is { LoyaltyReward.Length: > 0 } && store.LoyaltyActiveAt(DateTimeOffset.UtcNow);
+    /// <summary>Selos do cliente numa loja que encerrou o programa.</summary>
+    private int lostStamps;
     private string LoginUrl => "/carteirinha/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath);
 
     private enum View { Menu, Cart, Checkout, Done }
@@ -537,8 +547,12 @@
         tableFromLink = tableNumber is not null;
 
         loyaltyCard = null;
-        if (LoyaltyOn && AuthState is not null && (await AuthState).User.GetCustomerId() is { } customerId)
-            loyaltyCard = await Loyalty.GetCardAsync(store.Id, customerId);
+        lostStamps = 0;
+        if (AuthState is not null && (await AuthState).User.GetCustomerId() is { } customerId)
+        {
+            if (LoyaltyOn) loyaltyCard = await Loyalty.GetCardAsync(store.Id, customerId);
+            else lostStamps = await Loyalty.CountStampsAsync(store.Id, customerId);
+        }
 
         if (dineIn)
         {

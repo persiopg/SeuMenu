@@ -15,13 +15,17 @@ public record LoyaltyCard(Guid CustomerId, string FirstName, int Stamps, int Req
 
 /// <summary>Um cartão em "Minha carteirinha".</summary>
 public record WalletCard(string StoreName, string Slug, string? LogoPath, string Color, bool ProgramActive,
-    int Stamps, int Required, string Reward, decimal MinOrder, int ValidityDays, DateTimeOffset? NextExpiry)
+    int Stamps, int Required, string Reward, decimal MinOrder, int ValidityDays, DateTimeOffset? NextExpiry,
+    DateTimeOffset? EndsAt, bool StoreAvailable)
 {
+    /// <summary>Ainda vale, mas a loja já marcou a data para encerrar.</summary>
+    public bool Ending => ProgramActive && EndsAt is not null;
     public bool RewardAvailable => ProgramActive && Stamps >= Required;
     public int Filled => Math.Min(Stamps, Required);
 }
 
-public record LoyaltyStats(int Participants, int ActiveStamps, int RewardsAvailable, int RewardsRedeemed);
+/// <param name="WithStamps">Clientes com selo válido (os que são avisados se o programa acabar).</param>
+public record LoyaltyStats(int Participants, int ActiveStamps, int RewardsAvailable, int RewardsRedeemed, int WithStamps);
 
 public class LoyaltySettings
 {
@@ -110,12 +114,23 @@ public class LoyaltyService(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
     private async Task<LoyaltyCard?> CardAsync(AppDbContext db, Guid storeId, Customer customer, CancellationToken ct)
     {
         var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == storeId, ct);
-        if (store is not { LoyaltyEnabled: true }) return null;
-        var stamps = await LoyaltyRules.ValidStamps(db, storeId, customer.Id, clock.GetUtcNow()).CountAsync(ct);
+        var now = clock.GetUtcNow();
+        if (store is null || !store.LoyaltyActiveAt(now)) return null;
+        var stamps = await LoyaltyRules.ValidStamps(db, storeId, customer.Id, now).CountAsync(ct);
         return new LoyaltyCard(customer.Id, customer.FirstName, stamps, store.LoyaltyStampsRequired, store.LoyaltyReward ?? "");
     }
 
-    /// <summary>"Minha carteirinha": lojas em que o cliente tem selos, mais a loja de onde ele veio (se tiver programa).</summary>
+    /// <summary>Selos que o cliente ainda tinha numa loja cujo programa acabou (para avisar no cardápio).</summary>
+    public async Task<int> CountStampsAsync(Guid storeId, Guid customerId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await LoyaltyRules.ValidStamps(db, storeId, customerId, clock.GetUtcNow()).CountAsync(ct);
+    }
+
+    /// <summary>
+    /// "Minha carteirinha": lojas em que o cliente tem selos, mais a loja de onde ele veio (se tiver programa).
+    /// Programa encerrado ou loja desativada continuam aparecendo enquanto houver selo válido, para o cliente ser avisado.
+    /// </summary>
     public async Task<List<WalletCard>> GetWalletAsync(Guid customerId, string? highlightSlug = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -128,18 +143,20 @@ public class LoyaltyService(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         var slug = highlightSlug?.Trim().ToLowerInvariant();
 
         var stores = await db.Stores.AsNoTracking()
-            .Where(s => s.IsActive && (storeIds.Contains(s.Id) || (s.Slug == slug && s.LoyaltyEnabled)))
+            .Where(s => storeIds.Contains(s.Id) || (s.IsActive && s.Slug == slug && s.LoyaltyEnabled))
             .ToListAsync(ct);
 
         return stores
             .Select(s =>
             {
                 var mine = stamps.Where(x => x.StoreId == s.Id).ToList();
-                return new WalletCard(s.Name, s.Slug, s.LogoPath, s.PrimaryColor, s.LoyaltyEnabled,
+                return new WalletCard(s.Name, s.Slug, s.LogoPath, s.PrimaryColor, s.IsActive && s.LoyaltyActiveAt(now),
                     mine.Count, s.LoyaltyStampsRequired, s.LoyaltyReward ?? "", s.LoyaltyMinOrder, s.LoyaltyValidityDays,
-                    mine.Where(x => x.ExpiresAt != null).Min(x => x.ExpiresAt));
+                    mine.Where(x => x.ExpiresAt != null).Min(x => x.ExpiresAt), s.LoyaltyEndsAt, s.IsActive);
             })
+            .Where(c => c.ProgramActive || c.Stamps > 0)
             .OrderByDescending(c => c.Slug == slug)
+            .ThenByDescending(c => c.Ending)
             .ThenByDescending(c => c.RewardAvailable)
             .ThenByDescending(c => c.Stamps)
             .ToList();
@@ -163,11 +180,50 @@ public class LoyaltyService(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
         if (store is null) return Result<Store>.Fail("Loja não encontrada.");
 
+        var now = clock.GetUtcNow();
+        var wasActive = store.LoyaltyActiveAt(now);
+        // Reativar limpa o encerramento; mudar regras com a data já marcada mantém a data.
+        if (input.Enabled && !wasActive) store.LoyaltyEndsAt = null;
+        else if (!input.Enabled && wasActive) store.LoyaltyEndsAt = now;
         store.LoyaltyEnabled = input.Enabled;
         store.LoyaltyStampsRequired = input.StampsRequired;
         store.LoyaltyReward = reward;
         store.LoyaltyMinOrder = input.MinOrder;
         store.LoyaltyValidityDays = input.ValidityDays;
+        await db.SaveChangesAsync(ct);
+        return Result<Store>.Ok(store);
+    }
+
+    /// <summary>
+    /// Encerra o programa. Com prazo, tudo continua valendo até o fim do último dia e os clientes veem o aviso;
+    /// com 0 dias, encerra na hora. Os selos não são apagados: voltam a valer se a loja reativar.
+    /// </summary>
+    public async Task<Result<Store>> EndProgramAsync(Guid storeId, int noticeDays, CancellationToken ct = default)
+    {
+        if (noticeDays is < 0 or > Loyalty.MaxEndNoticeDays) return Result<Store>.Fail("Prazo inválido.");
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is null) return Result<Store>.Fail("Loja não encontrada.");
+        var now = clock.GetUtcNow();
+        if (!store.LoyaltyActiveAt(now)) return Result<Store>.Fail("A carteirinha já está encerrada.");
+        if (noticeDays == 0)
+        {
+            store.LoyaltyEnabled = false;
+            store.LoyaltyEndsAt = now;
+        }
+        else store.LoyaltyEndsAt = Loyalty.EndOfNotice(now, noticeDays);
+        await db.SaveChangesAsync(ct);
+        return Result<Store>.Ok(store);
+    }
+
+    /// <summary>Desiste do encerramento marcado (só enquanto o programa ainda vale).</summary>
+    public async Task<Result<Store>> CancelEndAsync(Guid storeId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is null) return Result<Store>.Fail("Loja não encontrada.");
+        if (!store.LoyaltyActiveAt(clock.GetUtcNow())) return Result<Store>.Fail("A carteirinha já foi encerrada. Ative de novo para voltar.");
+        store.LoyaltyEndsAt = null;
         await db.SaveChangesAsync(ct);
         return Result<Store>.Ok(store);
     }
@@ -185,7 +241,7 @@ public class LoyaltyService(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         var redeemed = await db.Orders.AsNoTracking()
             .CountAsync(o => o.StoreId == storeId && o.RewardRedeemed != null && o.Status != OrderStatus.Canceled, ct);
         var required = Math.Max(1, store?.LoyaltyStampsRequired ?? 10);
-        return new LoyaltyStats(participants, active.Sum(), active.Count(c => c >= required), redeemed);
+        return new LoyaltyStats(participants, active.Sum(), active.Count(c => c >= required), redeemed, active.Count);
     }
 
     private static async Task<string> NewCodeAsync(AppDbContext db, CancellationToken ct)
@@ -241,7 +297,7 @@ internal static class LoyaltyRules
     /// <summary>Pedido concluído: ganha um selo (se a loja tem programa e o valor mínimo foi atingido).</summary>
     public static async Task AwardAsync(AppDbContext db, Store store, Order order, DateTimeOffset now, CancellationToken ct)
     {
-        if (order.CustomerId is not { } customerId || !store.LoyaltyEnabled) return;
+        if (order.CustomerId is not { } customerId || !store.LoyaltyActiveAt(now)) return;
         if (order.Subtotal < store.LoyaltyMinOrder) return;
         if (await db.LoyaltyStamps.AnyAsync(s => s.OrderId == order.Id, ct)) return;
         db.LoyaltyStamps.Add(new LoyaltyStamp

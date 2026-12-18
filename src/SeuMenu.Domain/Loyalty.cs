@@ -38,6 +38,17 @@ public static class Loyalty
     public const int MaxStamps = 50;
     public const int MaxValidityDays = 730;
     public const int CodeLength = 6;
+    public const int MaxEndNoticeDays = 365;
+
+    private static readonly TimeSpan BrazilOffset = TimeSpan.FromHours(-3);
+
+    /// <summary>Fim do último dia do programa (meia-noite de Brasília), contando o prazo em dias a partir de hoje.</summary>
+    public static DateTimeOffset EndOfNotice(DateTimeOffset now, int days) =>
+        new DateTimeOffset(now.ToOffset(BrazilOffset).Date.AddDays(days + 1), BrazilOffset).ToUniversalTime();
+
+    /// <summary>Último dia em que o programa vale, para mostrar ao cliente: "17/01/2027".</summary>
+    public static string LastDayText(DateTimeOffset endsAt) =>
+        endsAt.AddTicks(-1).ToOffset(BrazilOffset).ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>"482917" → "482-917".</summary>
     public static string FormatCode(string code) =>

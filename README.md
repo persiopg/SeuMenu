@@ -54,6 +54,7 @@ Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL +
 - Nome, slug, logo e cores só o SuperAdmin altera.
 - Imagens enviadas são otimizadas no servidor (SkiaSharp): viram WebP, sem metadados, com no máximo 512px (logo) ou 1200px (produto). Limites em `Storage` no appsettings.
 - Carteirinha: o selo entra só quando o pedido é **concluído**; cancelar um pedido com prêmio devolve os selos.
+  Para parar o programa, a loja marca um encerramento com prazo: ele vale até a data e quem tem selos é avisado na carteirinha e no cardápio.
   A loja não vê dados do cliente (só o primeiro nome). O cliente pode excluir a conta em `/carteirinha` (LGPD).
 - A Política de Privacidade (`/privacidade`) é um **rascunho**: revisar com advogado antes de publicar.
 - Em produção, defina `SuperAdmin:Email`/`SuperAdmin:Password` por variável de ambiente/secret.

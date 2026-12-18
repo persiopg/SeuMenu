@@ -531,6 +531,12 @@ a:hover { color: var(--sm-primary-hover); }
 .loyalty-use { display: flex; align-items: center; gap: 8px; background: #FEF3C7; border-radius: 10px; padding: 8px 10px; margin-top: 4px; cursor: pointer; color: #78350F; }
 .loyalty-use .form-check-input { margin: 0; flex-shrink: 0; }
 .loyalty-note { display: inline-flex; gap: 8px; align-items: center; background: #F3F4F6; border-radius: 12px; padding: 10px 14px; font-size: .88rem; max-width: 420px; text-align: left; }
+.loyalty-alert { display: flex; gap: 10px; align-items: flex-start; background: #FEF3C7; border: 1px solid #FCD34D; color: #78350F; border-radius: 12px; padding: 10px 12px; font-size: .85rem; margin: 12px 0; text-align: left; }
+.loyalty-alert .icon { flex-shrink: 0; margin-top: 2px; color: inherit; }
+.loyalty-alert.ended { background: #F3F4F6; border-color: #D1D5DB; color: #374151; }
+.loyalty-alert a { color: inherit; font-weight: 600; }
+.wallet-card.ended .stamp { filter: grayscale(1); opacity: .6; }
+.loyalty-sheet-end { font-size: .9rem; font-weight: 700; color: #78350F; margin-top: 6px; }
 .loyalty-note.ready { background: #FEF3C7; color: #78350F; }
 
 /* Folha do balcão (painel > Fidelidade) */

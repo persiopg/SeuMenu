@@ -1,0 +1,25 @@
+@* Campo de valor em reais. A máscara ("3000" → "30,00") roda no navegador, em js/seumenu.js (data-money). *@
+@typeparam TValue
+<div class="input-group @(Small ? "input-group-sm" : "")">
+    <span class="input-group-text">R$</span>
+    <input type="text" inputmode="numeric" autocomplete="off" class="form-control" data-money="@(Optional ? "optional" : "required")"
+           value="@Text" @onchange="OnChange" @attributes="Attributes" />
+</div>
+
+@code {
+    /// <summary>decimal, ou decimal? para campo que pode ficar vazio.</summary>
+    [Parameter] public TValue Value { get; set; } = default!;
+    [Parameter] public EventCallback<TValue> ValueChanged { get; set; }
+    [Parameter] public bool Small { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+    private static bool Optional => Nullable.GetUnderlyingType(typeof(TValue)) is not null;
+    private string Text => Value is decimal d ? Domain.Formatting.MoneyInput(d) : "";
+
+    private Task OnChange(ChangeEventArgs e)
+    {
+        var value = Domain.Formatting.ParseMoneyInput(e.Value?.ToString());
+        object? result = Optional && value == 0 ? null : value;
+        return ValueChanged.InvokeAsync((TValue)result!);
+    }
+}

@@ -74,6 +74,11 @@ public class Store : Entity
     public decimal LoyaltyMinOrder { get; set; }
     /// <summary>Dias até o selo vencer. 0 = não vence.</summary>
     public int LoyaltyValidityDays { get; set; }
+    /// <summary>Encerramento do programa: até este instante tudo funciona normalmente e os clientes são avisados. Null = sem data.</summary>
+    public DateTimeOffset? LoyaltyEndsAt { get; set; }
+
+    /// <summary>O programa vale neste momento? (ligado e ainda dentro do prazo de encerramento)</summary>
+    public bool LoyaltyActiveAt(DateTimeOffset now) => LoyaltyEnabled && (LoyaltyEndsAt is null || now < LoyaltyEndsAt);
 
     public int LastOrderNumber { get; set; }
     /// <summary>Token de concorrência (numeração de pedidos).</summary>

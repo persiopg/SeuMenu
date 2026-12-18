@@ -4,6 +4,20 @@ namespace SeuMenu.Tests;
 
 public class WhatsAppMessageBuilderTests
 {
+    [Theory]
+    [InlineData("30,00", "30")]
+    [InlineData("1.234,56", "1234.56")]
+    [InlineData("0,05", "0.05")]
+    [InlineData("", "0")]
+    [InlineData(null, "0")]
+    [InlineData("99999999999", "9999999.99")]
+    public void Money_field_is_read_as_cents(string? text, string expected)
+    {
+        var value = decimal.Parse(expected, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(value, Formatting.ParseMoneyInput(text));
+        Assert.Equal(value, Formatting.ParseMoneyInput(Formatting.MoneyInput(value)));
+    }
+
     private static (Store, Order) Sample()
     {
         var store = new Store { Name = "Zabala Burger", WhatsAppNumber = "+55 (11) 99999-9999" };

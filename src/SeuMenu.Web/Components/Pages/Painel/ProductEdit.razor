@@ -29,8 +29,8 @@ else
                         <input class="form-control" @bind="product.Name" maxlength="120" />
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Preço (R$)</label>
-                        <input type="number" step="0.01" min="0" class="form-control" @bind="product.Price" />
+                        <label class="form-label" for="price">Preço</label>
+                        <MoneyInput id="price" @bind-Value="product.Price" />
                     </div>
                     <div class="col-12">
                         <label class="form-label">Descrição</label>
@@ -92,10 +92,10 @@ else
                 @foreach (var a in product.Addons)
                 {
                     <div class="row g-2 align-items-center mb-2">
-                        <div class="col-5"><input class="form-control form-control-sm" placeholder="Nome" @bind="a.Name" /></div>
-                        <div class="col-3"><input type="number" step="0.01" min="0" class="form-control form-control-sm" title="Preço" @bind="a.Price" /></div>
+                        <div class="col"><input class="form-control form-control-sm" placeholder="Nome" @bind="a.Name" /></div>
+                        <div class="col-4"><MoneyInput Small="true" title="Preço" aria-label="Preço do adicional" @bind-Value="a.Price" /></div>
                         <div class="col-2"><input type="number" min="1" class="form-control form-control-sm" title="Máx. por unidade" @bind="a.MaxQuantity" /></div>
-                        <div class="col-2 text-end"><button class="btn btn-sm btn-icon btn-ghost-danger" title="Remover" @onclick="() => product.Addons.Remove(a)"><Icon Name="x" Size="14" /></button></div>
+                        <div class="col-auto"><button class="btn btn-sm btn-icon btn-ghost-danger" title="Remover" @onclick="() => product.Addons.Remove(a)"><Icon Name="x" Size="14" /></button></div>
                     </div>
                 }
                 <div class="small text-muted mb-2">Colunas: nome · preço · máximo por unidade</div>

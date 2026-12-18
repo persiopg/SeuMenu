@@ -53,5 +53,37 @@ window.seuMenu = (() => {
         catch { return false; }
     }
 
+    /**
+     * Campos de valor (data-money): o que se digita entra como centavos, da direita para a esquerda.
+     * Como o script troca o texto, o navegador pode não disparar "change" sozinho: avisamos o Blazor ao sair do campo.
+     */
+    const isMoney = el => el instanceof HTMLInputElement && el.dataset.money !== undefined;
+
+    function formatMoney(input) {
+        const digits = input.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 9);
+        if (!digits) { input.value = input.dataset.money === "optional" ? "" : "0,00"; return; }
+        const padded = digits.padStart(3, "0");
+        input.value = padded.slice(0, -2).replace(/\B(?=(\d{3})+$)/g, ".") + "," + padded.slice(-2);
+    }
+
+    function commitMoney(input) {
+        if (input.dataset.moneyStart === undefined || input.dataset.moneyStart === input.value) return;
+        input.dataset.moneyStart = input.value;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    document.addEventListener("focusin", e => {
+        if (!isMoney(e.target)) return;
+        e.target.dataset.moneyStart = e.target.value;
+        e.target.select(); // digitar já substitui o valor anterior
+    });
+    document.addEventListener("input", e => {
+        if (!isMoney(e.target)) return;
+        formatMoney(e.target);
+        e.target.setSelectionRange(e.target.value.length, e.target.value.length);
+    }, true);
+    document.addEventListener("focusout", e => { if (isMoney(e.target)) commitMoney(e.target); }, true);
+    document.addEventListener("keydown", e => { if (e.key === "Enter" && isMoney(e.target)) commitMoney(e.target); }, true);
+
     return { copy };
 })();

@@ -9,6 +9,17 @@ public static class Formatting
 
     public static string Money(decimal value) => value.ToString("C", PtBr);
 
+    /// <summary>Valor para campo de digitação, sem o "R$": 1234.5 → "1.234,50".</summary>
+    public static string MoneyInput(decimal value) => value.ToString("N2", PtBr);
+
+    /// <summary>Lê o campo de valor: os dígitos são centavos ("1.234,50" → 1234.50). Vazio = 0. Máximo 9.999.999,99.</summary>
+    public static decimal ParseMoneyInput(string? text)
+    {
+        var digits = OnlyDigits(text).TrimStart('0');
+        if (digits.Length > 9) digits = digits[..9];
+        return digits.Length == 0 ? 0m : decimal.Parse(digits, CultureInfo.InvariantCulture) / 100m;
+    }
+
     public static string PaymentLabel(PaymentMethods method) => method switch
     {
         PaymentMethods.Pix => "Pix",

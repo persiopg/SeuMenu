@@ -11,7 +11,7 @@
 <PageTitle>Fidelidade - Painel</PageTitle>
 
 <PageHeader Title="Carteirinha de fidelidade" Subtitle="O cliente junta selos nos pedidos e ganha o prêmio que você escolher. Você vê só os números: os dados dos clientes ficam protegidos.">
-    @if (store is { LoyaltyEnabled: true })
+    @if (Active)
     {
         <button class="btn btn-primary" onclick="window.print()"><Icon Name="receipt" Size="16" /> Imprimir folha do balcão</button>
     }
@@ -19,7 +19,7 @@
 
 @if (store is not null)
 {
-    @if (store.LoyaltyEnabled)
+    @if (Active)
     {
         <div class="row g-3 mb-4 no-print">
             <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="users" Size="20" /></div><div><div class="stat-label">Clientes participando</div><div class="stat-value">@stats?.Participants</div></div></div></div>
@@ -34,12 +34,19 @@
             <div class="section-card">
                 <h2 class="card-title-sm">Regras</h2>
                 <ErrorList Errors="errors" />
-                @if (saved) { <div class="alert alert-success py-2">Salvo.</div> }
-
-                <div class="form-check form-switch mb-3">
-                    <input id="enabled" type="checkbox" class="form-check-input" @bind="settings.Enabled" />
-                    <label for="enabled" class="form-check-label fw-semibold">Carteirinha ativa</label>
-                </div>
+                @if (message is not null) { <div class="alert alert-success py-2">@message</div> }
+                @if (!Active)
+                {
+                    <div class="loyalty-alert ended mb-3">
+                        <Icon Name="clock" Size="18" />
+                        <span><strong>A carteirinha está desativada.</strong>
+                            @if (stats is { WithStamps: > 0 })
+                            {
+                                <text> @People(stats.WithStamps) com selos @(stats.WithStamps == 1 ? "vê" : "veem") o aviso de encerramento. Se você ativar de novo, os selos na validade voltam a valer.</text>
+                            }
+                        </span>
+                    </div>
+                }
 
                 <div class="row g-3">
                     <div class="col-sm-4">
@@ -52,10 +59,7 @@
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label" for="min">Valor mínimo do pedido</label>
-                        <div class="input-group">
-                            <span class="input-group-text">R$</span>
-                            <input id="min" type="number" min="0" step="0.01" class="form-control" @bind="settings.MinOrder" />
-                        </div>
+                        <MoneyInput id="min" @bind-Value="settings.MinOrder" />
                         <div class="form-text">Sem a taxa de entrega. 0 = qualquer pedido vale selo.</div>
                     </div>
                     <div class="col-sm-6">
@@ -78,8 +82,58 @@
                     <span>O selo entra quando você marca o pedido como <strong>Concluído</strong>. No balcão, pergunte: <em>"Você tem a carteirinha?"</em> e digite o código no Novo pedido.</span>
                 </div>
 
-                <button class="btn btn-primary mt-3" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+                <button class="btn btn-primary mt-3" @onclick="SaveAsync" disabled="@busy">@(Active ? "Salvar" : "Ativar carteirinha")</button>
             </div>
+
+            @if (Active)
+            {
+                <div class="section-card mt-4">
+                    <h2 class="card-title-sm">Encerrar o programa</h2>
+                    @if (store.LoyaltyEndsAt is { } endsAt)
+                    {
+                        <div class="loyalty-alert mb-3">
+                            <Icon Name="clock" Size="18" />
+                            <span><strong>Termina em @Domain.Loyalty.LastDayText(endsAt).</strong> Até lá tudo funciona normalmente, e os clientes veem o aviso na carteirinha e no seu cardápio. Imprima de novo a folha do balcão: ela já sai com a data.</span>
+                        </div>
+                        <button class="btn btn-light" @onclick="CancelEndAsync" disabled="@busy">Desistir e manter o programa</button>
+                    }
+                    else if (!ending)
+                    {
+                        <p class="small text-muted">Quem já tem selos é avisado e ganha um prazo para usar.</p>
+                        <button class="btn btn-ghost-danger" @onclick="() => ending = true">Encerrar programa...</button>
+                    }
+                    else
+                    {
+                        <p class="small mb-3">
+                            @if (stats is { WithStamps: > 0 })
+                            {
+                                <text><strong>@People(stats.WithStamps)</strong> @(stats.WithStamps == 1 ? "tem" : "têm") selos na sua loja@(stats.RewardsAvailable > 0 ? $", e {stats.RewardsAvailable} já com prêmio liberado" : ""). O aviso aparece na carteirinha e no seu cardápio.</text>
+                            }
+                            else
+                            {
+                                <text>Nenhum cliente tem selos no momento.</text>
+                            }
+                        </p>
+                        <label class="form-label" for="notice">Prazo para os clientes usarem os selos</label>
+                        <select id="notice" class="form-select" @bind="noticeDays">
+                            <option value="15">15 dias</option>
+                            <option value="30">30 dias (recomendado)</option>
+                            <option value="60">60 dias</option>
+                            <option value="90">90 dias</option>
+                            <option value="0">Sem prazo: encerrar agora</option>
+                        </select>
+                        <div class="form-text">
+                            @(noticeDays == 0
+                                ? "Os selos e prêmios param de valer na hora. Os clientes só ficam sabendo depois."
+                                : $"O programa vale até {Domain.Loyalty.LastDayText(Domain.Loyalty.EndOfNotice(DateTimeOffset.UtcNow, noticeDays))}.")
+                        </div>
+                        <div class="d-flex gap-2 mt-3 flex-wrap">
+                            <button class="btn btn-danger" @onclick="EndAsync" disabled="@busy">@(noticeDays == 0 ? "Encerrar agora" : "Marcar encerramento")</button>
+                            <button class="btn btn-light" @onclick="() => ending = false">Cancelar</button>
+                        </div>
+                    }
+                </div>
+            }
         </div>
 
         <div class="col-lg-5">
@@ -88,6 +142,10 @@
                 <div class="loyalty-sheet-store">@store.Name</div>
                 <div class="loyalty-sheet-title">Carteirinha de fidelidade</div>
                 <div class="loyalty-sheet-rule">A cada <strong>@savedRequired pedidos</strong>, ganhe <strong>@(savedReward ?? "um prêmio")</strong></div>
+                @if (Active && store.LoyaltyEndsAt is { } sheetEnd)
+                {
+                    <div class="loyalty-sheet-end">Programa válido até @Domain.Loyalty.LastDayText(sheetEnd)</div>
+                }
                 <div class="qr-code">@((MarkupString)qrSvg)</div>
                 <div class="loyalty-sheet-hint">Aponte a câmera do celular, entre com o Google e fale seu código no caixa.</div>
             </div>
@@ -106,9 +164,13 @@
     private string? savedReward;
     private string qrSvg = "";
     private bool busy;
-    private bool saved;
+    private string? message;
+    private bool ending;
+    private int noticeDays = 30;
     private IReadOnlyList<string>? errors;
 
+    private bool Active => store?.LoyaltyActiveAt(DateTimeOffset.UtcNow) == true;
+    private static string People(int n) => n == 1 ? "1 cliente" : $"{n} clientes";
     private string JoinUrl => $"{Nav.BaseUri}carteirinha?loja={store!.Slug}";
 
     protected override async Task OnStoreInitializedAsync()
@@ -125,12 +187,24 @@
 
     private async Task SaveAsync()
     {
-        busy = true; saved = false;
-        var result = await Loyalty.SaveSettingsAsync(StoreId, settings);
+        settings.Enabled = true; // desativar é só por "Encerrar programa", que avisa os clientes
+        await RunAsync(() => Loyalty.SaveSettingsAsync(StoreId, settings), Active ? "Salvo." : "Carteirinha ativada.");
+    }
+
+    private Task EndAsync() => RunAsync(() => Loyalty.EndProgramAsync(StoreId, noticeDays),
+        noticeDays == 0 ? "Programa encerrado." : "Encerramento marcado. Os clientes já veem o aviso.");
+
+    private Task CancelEndAsync() => RunAsync(() => Loyalty.CancelEndAsync(StoreId), "Encerramento cancelado. O programa continua.");
+
+    private async Task RunAsync(Func<Task<Result<Store>>> action, string success)
+    {
+        busy = true; message = null;
+        var result = await action();
         busy = false;
         errors = result.Errors;
         if (!result.Succeeded) return;
-        saved = true;
+        message = success;
+        ending = false;
         store = result.Value;
         savedRequired = store!.LoyaltyStampsRequired;
         savedReward = store.LoyaltyReward;

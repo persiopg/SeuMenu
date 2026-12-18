@@ -231,6 +231,73 @@ public class LoyaltyTests
         Assert.Equal("1 X-Burger", card.Reward);
     }
 
+    [Fact]
+    public async Task Ending_with_notice_keeps_program_working_until_the_last_day_and_warns_customers()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        await Complete(await PlaceCounter(ana.Code));
+        Assert.Equal(1, (await loyalty.GetStatsAsync(store.Id)).WithStamps);
+
+        Assert.True((await loyalty.EndProgramAsync(store.Id, 30)).Succeeded);
+        var card = Assert.Single(await loyalty.GetWalletAsync(ana.Id));
+        Assert.True(card.Ending);
+        Assert.Equal("31/12/2026", Loyalty.LastDayText(card.EndsAt!.Value));
+
+        // Ainda junta selos e usa o prêmio. Mudar as regras não apaga a data.
+        await loyalty.SaveSettingsAsync(store.Id, new LoyaltySettings { Enabled = true, StampsRequired = 2, Reward = "1 X-Burger" });
+        await Complete(await PlaceCounter(ana.Code));
+        Assert.NotNull((await PlaceCounter(ana.Code, useReward: true)).RewardRedeemed);
+        await Complete(await PlaceCounter(ana.Code));
+
+        clock.Now = new(2027, 1, 1, 2, 59, 0, TimeSpan.Zero); // 23h59 de 31/12 em Brasília
+        Assert.True(Assert.Single(await loyalty.GetWalletAsync(ana.Id)).ProgramActive);
+
+        clock.Now = new(2027, 1, 1, 3, 0, 0, TimeSpan.Zero);
+        card = Assert.Single(await loyalty.GetWalletAsync(ana.Id));
+        Assert.False(card.ProgramActive);
+        Assert.False(card.RewardAvailable);
+        Assert.Equal(1, card.Stamps);
+        Assert.Null(await loyalty.GetCardAsync(store.Id, ana.Id));
+        Assert.False((await orders.PlaceCounterOrderAsync(store.Id, Counter(ana.Code, useReward: true, productId: burger.Id))).Succeeded);
+
+        // Reativar devolve os selos e limpa a data.
+        await loyalty.SaveSettingsAsync(store.Id, new LoyaltySettings { Enabled = true, StampsRequired = 2, Reward = "1 X-Burger" });
+        card = Assert.Single(await loyalty.GetWalletAsync(ana.Id));
+        Assert.True(card.ProgramActive);
+        Assert.Null(card.EndsAt);
+        Assert.Equal(1, card.Stamps);
+    }
+
+    [Fact]
+    public async Task Ending_now_or_closing_the_store_still_shows_the_notice_only_to_who_has_stamps()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        var bia = await loyalty.SignInWithGoogleAsync("g-2", "bia@x.com", "Bia");
+        await Complete(await PlaceCounter(ana.Code));
+
+        Assert.True((await loyalty.EndProgramAsync(store.Id, 0)).Succeeded);
+        var card = Assert.Single(await loyalty.GetWalletAsync(ana.Id));
+        Assert.False(card.ProgramActive);
+        Assert.Equal("01/12/2026", Loyalty.LastDayText(card.EndsAt!.Value));
+        Assert.Empty(await loyalty.GetWalletAsync(bia.Id, "loja"));
+        Assert.False((await loyalty.EndProgramAsync(store.Id, 30)).Succeeded);
+
+        await using var db = factory.CreateDbContext();
+        (await db.Stores.FirstAsync()).IsActive = false;
+        await db.SaveChangesAsync();
+        Assert.False(Assert.Single(await loyalty.GetWalletAsync(ana.Id)).StoreAvailable);
+    }
+
+    [Fact]
+    public async Task Scheduled_end_can_be_canceled()
+    {
+        await loyalty.EndProgramAsync(store.Id, 15);
+        Assert.True((await loyalty.CancelEndAsync(store.Id)).Succeeded);
+        clock.Now = clock.Now.AddDays(60);
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        Assert.NotNull(await loyalty.GetCardAsync(store.Id, ana.Id));
+    }
+
     [Theory]
     [InlineData(true, 3, "", 0, 0, "Informe o prêmio")]
     [InlineData(true, 1, "Pastel", 0, 0, "selos deve ser entre")]
