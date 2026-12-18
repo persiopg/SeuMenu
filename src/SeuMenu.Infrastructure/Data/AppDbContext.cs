@@ -67,6 +67,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(s => s.PixKey).HasMaxLength(120);
             e.Property(s => s.LogoPath).HasMaxLength(300);
             e.Property(s => s.LoyaltyReward).HasMaxLength(120);
+            e.Ignore(s => s.DineInActive);
+            // Lojas criadas antes dos planos ficam no Completo, para não perder nada. Loja nova sempre grava o plano escolhido.
+            e.Property(s => s.Plan).HasDefaultValue(StorePlan.Completo).HasSentinel((StorePlan)0);
             e.Property(s => s.Version).IsConcurrencyToken();
             e.HasMany(s => s.Categories).WithOne().HasForeignKey(c => c.StoreId).OnDelete(DeleteBehavior.Cascade);
         });

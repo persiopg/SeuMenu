@@ -1,0 +1,12 @@
+@* Recurso fora do plano da loja: explica e leva para "Meu plano". *@
+<div class="section-card empty-state">
+    <div class="icon-wrap"><Icon Name="lock" Size="26" /></div>
+    <strong>@Title</strong>
+    Disponível a partir do plano @Needed.Name, por R$ @Needed.MonthlyPrice.ToString("0") por mês ou R$ @Needed.YearlyMonthlyPrice.ToString("0") no anual.
+    <div class="mt-3"><a class="btn btn-primary" href="/painel/plano">Ver planos</a></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public PlanInfo Needed { get; set; } = default!;
+}

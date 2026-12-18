@@ -79,6 +79,7 @@ public static class DbSeeder
         var store = new Store
         {
             Slug = "zabala",
+            Plan = StorePlan.Completo,
             Name = "Zabala Burger",
             Description = "Hambúrgueres artesanais na brasa",
             WhatsAppNumber = "5511999999999",

@@ -88,7 +88,10 @@
                 <div class="pos-ticket-body">
                     <div class="segmented mb-3">
                         <button class="@(fulfillment == FulfillmentType.Pickup ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Pickup"><Icon Name="bag" Size="16" /> Levar</button>
-                        <button class="@(fulfillment == FulfillmentType.DineIn ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.DineIn"><Icon Name="hash" Size="16" /> Mesa</button>
+                        @if (Plans.Get(store.Plan).DineIn)
+                        {
+                            <button class="@(fulfillment == FulfillmentType.DineIn ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.DineIn"><Icon Name="hash" Size="16" /> Mesa</button>
+                        }
                         <button class="@(fulfillment == FulfillmentType.Delivery ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Delivery"><Icon Name="bike" Size="16" /> Entrega</button>
                     </div>
 

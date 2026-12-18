@@ -1,0 +1,36 @@
+@page "/painel/plano"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject StoreService Stores
+@inject CatalogService Catalog
+
+<PageTitle>Meu plano - Painel</PageTitle>
+
+<PageHeader Title="Meu plano" Subtitle="O que está incluído na sua assinatura." />
+
+@if (store is not null)
+{
+    var plan = Plans.Get(store.Plan);
+    <div class="section-card mb-4">
+        <div class="d-flex flex-wrap gap-4">
+            <div><div class="stat-label">Plano atual</div><div class="stat-value">@plan.Name</div></div>
+            <div><div class="stat-label">@(store.BillingCycle == BillingCycle.Yearly ? "Plano anual" : "Plano mensal")</div><div class="stat-value">R$ @plan.PricePerMonth(store.BillingCycle).ToString("0") <small>por mês</small></div></div>
+            <div><div class="stat-label">Produtos visíveis</div><div class="stat-value">@visibleProducts <small>@(plan.MaxProducts is { } max ? $"de {max}" : "sem limite")</small></div></div>
+        </div>
+    </div>
+    <PlanCards Current="store.Plan" />
+    <p class="small text-muted mt-3">Para mudar de plano, fale com o suporte Menu-D.</p>
+}
+
+@code {
+    private Store? store;
+    private int visibleProducts;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        visibleProducts = await Catalog.CountVisibleProductsAsync(StoreId);
+        store = await Stores.GetAsync(StoreId);
+    }
+}

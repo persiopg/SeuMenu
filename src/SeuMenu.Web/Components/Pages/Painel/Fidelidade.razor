@@ -17,7 +17,11 @@
     }
 </PageHeader>
 
-@if (store is not null)
+@if (store is not null && !Plans.Get(store.Plan).Loyalty)
+{
+    <PlanLocked Title="A carteirinha de fidelidade não está no seu plano" Needed="Plans.CheapestWith(p => p.Loyalty)" />
+}
+else if (store is not null)
 {
     @if (Active)
     {

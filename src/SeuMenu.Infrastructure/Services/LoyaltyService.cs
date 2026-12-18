@@ -180,6 +180,9 @@ public class LoyaltyService(IDbContextFactory<AppDbContext> dbFactory, TimeProvi
         var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
         if (store is null) return Result<Store>.Fail("Loja não encontrada.");
 
+        if (input.Enabled && !Plans.Get(store.Plan).Loyalty)
+            return Result<Store>.Fail("A carteirinha de fidelidade não está incluída no seu plano.");
+
         var now = clock.GetUtcNow();
         var wasActive = store.LoyaltyActiveAt(now);
         // Reativar limpa o encerramento; mudar regras com a data já marcada mantém a data.

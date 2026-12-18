@@ -34,7 +34,7 @@ public class LoyaltyTests
 
         store = new Store
         {
-            Slug = "loja", Name = "Loja", WhatsAppNumber = "5511999999999",
+            Slug = "loja", Name = "Loja", Plan = StorePlan.Completo, WhatsAppNumber = "5511999999999",
             LoyaltyEnabled = true, LoyaltyStampsRequired = 3, LoyaltyReward = "1 X-Burger", LoyaltyMinOrder = 15m,
         };
         var cat = new Category { StoreId = store.Id, Name = "Lanches" };

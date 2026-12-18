@@ -116,7 +116,8 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         }
         else if (dineIn)
         {
-            if (!counter && !store.AcceptsDineIn) errors.Add("Esta loja não aceita pedidos pela mesa.");
+            if (!Plans.Get(store.Plan).DineIn) errors.Add(counter ? "O atendimento em mesa não está incluído no seu plano." : "Esta loja não aceita pedidos pela mesa.");
+            else if (!counter && !store.AcceptsDineIn) errors.Add("Esta loja não aceita pedidos pela mesa.");
             else if (string.IsNullOrWhiteSpace(req.TableNumber)) errors.Add("Informe o número da mesa.");
             else if (req.TableNumber.Trim().Length > 10) errors.Add("Número da mesa inválido.");
         }

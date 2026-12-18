@@ -67,6 +67,22 @@ else
                             </div>
                             @if (uploadError is not null) { <div class="text-danger small mt-1">@uploadError</div> }
                         </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="plan">Plano</label>
+                            <select id="plan" class="form-select" @bind="store.Plan">
+                                @foreach (var p in Plans.All) { <option value="@p.Plan">@p.Name</option> }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="cycle">Cobrança</label>
+                            <select id="cycle" class="form-select" @bind="store.BillingCycle">
+                                <option value="@BillingCycle.Monthly">Mensal - R$ @Plans.Get(store.Plan).MonthlyPrice.ToString("0") por mês</option>
+                                <option value="@BillingCycle.Yearly">Anual - R$ @Plans.Get(store.Plan).YearlyMonthlyPrice.ToString("0") por mês</option>
+                            </select>
+                        </div>
+                        <div class="col-12 form-text mt-1">
+                            @Plans.Get(store.Plan).ProductsText, @(Plans.Get(store.Plan).DineIn ? "com" : "sem") mesa, @(Plans.Get(store.Plan).Loyalty ? "com" : "sem") fidelidade. Ao salvar, o que não está no plano para na hora.
+                        </div>
                         <div class="col-12">
                             <div class="form-check form-switch">
                                 <input id="active" type="checkbox" class="form-check-input" @bind="store.IsActive" />

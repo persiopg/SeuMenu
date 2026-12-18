@@ -55,6 +55,7 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory)
         if (Slugs.Validate(input.Slug) is { } slugError) errors.Add(slugError);
         if (string.IsNullOrWhiteSpace(input.Name)) errors.Add("Informe o nome da loja.");
         if (!IsHexColor(input.PrimaryColor) || !IsHexColor(input.SecondaryColor)) errors.Add("Cores devem estar no formato #RRGGBB.");
+        if (!Enum.IsDefined(input.Plan) || !Enum.IsDefined(input.BillingCycle)) errors.Add("Selecione um plano válido.");
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (await db.Stores.AnyAsync(s => s.Slug == input.Slug && s.Id != input.Id, ct))
@@ -74,13 +75,15 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory)
         store.SecondaryColor = input.SecondaryColor;
         store.LogoPath = input.LogoPath;
         store.IsActive = input.IsActive;
+        store.Plan = input.Plan;
+        store.BillingCycle = input.BillingCycle;
         CopyOperational(input, store);
 
         await db.SaveChangesAsync(ct);
         return Result<Store>.Ok(store);
     }
 
-    /// <summary>Lojista: altera só dados operacionais (não mexe em nome, slug, logo, cores).</summary>
+    /// <summary>Lojista: altera só dados operacionais (não mexe em nome, slug, logo, cores, plano).</summary>
     public async Task<Result<Store>> SaveSettingsAsync(Guid storeId, Store input, CancellationToken ct = default)
     {
         var errors = ValidateCommon(input);

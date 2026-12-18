@@ -269,6 +269,20 @@ a:hover { color: var(--sm-primary-hover); }
 .step-n { width: 36px; height: 36px; border-radius: 10px; background: var(--sm-primary-soft); color: var(--sm-primary); display: grid; place-items: center; font-weight: 800; margin-bottom: 12px; }
 .step h3 { font-size: 1.05rem; font-weight: 800; }
 .step p { color: var(--sm-muted); margin: 0; font-size: .95rem; }
+
+.plan-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.plan-card { background: #fff; border: 1px solid var(--sm-line); border-radius: var(--sm-radius); padding: 22px; box-shadow: var(--sm-shadow); }
+.plan-card.current { border-color: #16A34A; box-shadow: 0 0 0 1px #16A34A; }
+.plan-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-name { font-size: 1.15rem; font-weight: 800; margin: 0; }
+.plan-summary { color: var(--sm-muted); font-size: .92rem; margin: 4px 0 14px; }
+.plan-price { color: var(--sm-muted); }
+.plan-price strong { font-size: 1.9rem; font-weight: 800; color: var(--sm-ink); }
+.plan-yearly { font-size: .88rem; color: #166534; }
+.plan-features { list-style: none; margin: 16px 0 0; padding: 16px 0 0; border-top: 1px solid var(--sm-line); display: grid; gap: 8px; font-size: .92rem; }
+.plan-features li { display: flex; gap: 8px; align-items: flex-start; }
+.plan-features .icon { flex-shrink: 0; margin-top: 3px; color: #16A34A; }
+.plan-features .off, .plan-features .off .icon { color: #6B7280; }
 .landing-footer { color: var(--sm-muted); font-size: .85rem; padding: 32px 0; border-top: 1px solid var(--sm-line); margin-top: 64px; }
 
 /* ---------- 5. Cardápio público ---------- */

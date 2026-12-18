@@ -501,7 +501,7 @@
     /// <summary>A loja aceita pedidos neste modo? Se não, o cardápio fica só para consulta.</summary>
     private string CurrentPath => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0];
 
-    private bool CanOrder => dineIn ? store!.AcceptsDineIn : store!.AcceptsDelivery || store!.AcceptsPickup;
+    private bool CanOrder => dineIn ? store!.DineInActive : store!.AcceptsDelivery || store!.AcceptsPickup;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

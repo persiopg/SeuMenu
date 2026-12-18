@@ -26,7 +26,7 @@ public class OrderServiceTests
         factory = new PooledDbContextFactory<AppDbContext>(options);
         service = new OrderService(factory);
 
-        store = new Store { Slug = "loja", Name = "Loja", WhatsAppNumber = "5511999999999", DeliveryFee = 5m, MinimumOrder = 10m };
+        store = new Store { Slug = "loja", Name = "Loja", Plan = StorePlan.Completo, WhatsAppNumber = "5511999999999", DeliveryFee = 5m, MinimumOrder = 10m };
         var cat = new Category { StoreId = store.Id, Name = "Lanches" };
         bacon = new ProductAddon { Name = "Bacon", Price = 4m, MaxQuantity = 2 };
         onion = new ProductIngredient { Name = "Cebola" };

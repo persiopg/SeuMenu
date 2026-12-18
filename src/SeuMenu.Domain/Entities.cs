@@ -46,6 +46,10 @@ public class Store : Entity
     public string SecondaryColor { get; set; } = "#1D3557";
     public bool IsActive { get; set; } = true;
 
+    // Plano — somente SuperAdmin
+    public StorePlan Plan { get; set; } = StorePlan.Essencial;
+    public BillingCycle BillingCycle { get; set; }
+
     // Operação — o lojista gerencia
     /// <summary>Somente dígitos, com DDI. Ex.: 5511999999999.</summary>
     public string WhatsAppNumber { get; set; } = "";
@@ -56,6 +60,8 @@ public class Store : Entity
     public bool AcceptsPickup { get; set; } = true;
     /// <summary>Aceita pedidos feitos pela mesa (QR code), em /{slug}/mesa/{n}.</summary>
     public bool AcceptsDineIn { get; set; }
+    /// <summary>Pedidos pela mesa valendo de fato: ligados pelo lojista e incluídos no plano.</summary>
+    public bool DineInActive => AcceptsDineIn && Plans.Get(Plan).DineIn;
     /// <summary>Quantidade de mesas, para gerar os QR codes.</summary>
     public int TableCount { get; set; }
     public decimal DeliveryFee { get; set; }
@@ -77,8 +83,8 @@ public class Store : Entity
     /// <summary>Encerramento do programa: até este instante tudo funciona normalmente e os clientes são avisados. Null = sem data.</summary>
     public DateTimeOffset? LoyaltyEndsAt { get; set; }
 
-    /// <summary>O programa vale neste momento? (ligado e ainda dentro do prazo de encerramento)</summary>
-    public bool LoyaltyActiveAt(DateTimeOffset now) => LoyaltyEnabled && (LoyaltyEndsAt is null || now < LoyaltyEndsAt);
+    /// <summary>O programa vale neste momento? (incluído no plano, ligado e ainda dentro do prazo de encerramento)</summary>
+    public bool LoyaltyActiveAt(DateTimeOffset now) => Plans.Get(Plan).Loyalty && LoyaltyEnabled && (LoyaltyEndsAt is null || now < LoyaltyEndsAt);
 
     public int LastOrderNumber { get; set; }
     /// <summary>Token de concorrência (numeração de pedidos).</summary>

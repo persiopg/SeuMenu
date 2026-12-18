@@ -51,7 +51,8 @@ Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL +
 ## Regras importantes
 - Preços e estoque **sempre** recalculados no servidor; o navegador só manda IDs e quantidades.
 - O pedido desconta estoque na hora; cancelar no painel devolve.
-- Nome, slug, logo e cores só o SuperAdmin altera.
+- Nome, slug, logo, cores e plano só o SuperAdmin altera.
+- Planos (preços e limites) ficam em `src/SeuMenu.Domain/Plans.cs`. O limite de produtos conta só os visíveis; mesa e fidelidade são travadas no servidor. A cobrança é feita por fora.
 - Imagens enviadas são otimizadas no servidor (SkiaSharp): viram WebP, sem metadados, com no máximo 512px (logo) ou 1200px (produto). Limites em `Storage` no appsettings.
 - Carteirinha: o selo entra só quando o pedido é **concluído**; cancelar um pedido com prêmio devolve os selos.
   Para parar o programa, a loja marca um encerramento com prazo: ele vale até a data e quem tem selos é avisado na carteirinha (o cardápio mostra só a data e o atalho para ela).

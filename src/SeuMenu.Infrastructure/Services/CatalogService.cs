@@ -99,6 +99,9 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
         var product = await db.Products
             .Include(p => p.Addons).Include(p => p.Ingredients)
             .FirstOrDefaultAsync(p => p.Id == input.Id && p.StoreId == storeId, ct);
+        // Só trava ao colocar mais um no ar: quem já passou do limite (mudou de plano) ainda edita o que tem.
+        if (input.IsActive && product is not { IsActive: true } && await ProductLimitErrorAsync(db, storeId, ct) is { } limitError)
+            return Result<Product>.Fail(limitError);
         if (product is null)
         {
             product = new Product { Id = input.Id, StoreId = storeId };
@@ -146,13 +149,32 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
         await db.SaveChangesAsync(ct);
     }
 
-    public async Task SetProductActiveAsync(Guid storeId, Guid productId, bool active, CancellationToken ct = default)
+    public async Task<Result<bool>> SetProductActiveAsync(Guid storeId, Guid productId, bool active, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var product = await db.Products.FirstOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId, ct);
-        if (product is null) return;
+        if (product is null) return Result<bool>.Fail("Produto não encontrado.");
+        if (active && !product.IsActive && await ProductLimitErrorAsync(db, storeId, ct) is { } limitError)
+            return Result<bool>.Fail(limitError);
         product.IsActive = active;
         await db.SaveChangesAsync(ct);
+        return Result<bool>.Ok(true);
+    }
+
+    /// <summary>Produtos visíveis: é o que conta para o limite do plano.</summary>
+    public async Task<int> CountVisibleProductsAsync(Guid storeId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Products.CountAsync(p => p.StoreId == storeId && p.IsActive, ct);
+    }
+
+    /// <summary>Mensagem de erro se o plano da loja não comporta mais um produto visível.</summary>
+    private static async Task<string?> ProductLimitErrorAsync(AppDbContext db, Guid storeId, CancellationToken ct)
+    {
+        var plan = Plans.Get(await db.Stores.Where(s => s.Id == storeId).Select(s => s.Plan).FirstAsync(ct));
+        if (plan.MaxProducts is not { } max) return null;
+        if (await db.Products.CountAsync(p => p.StoreId == storeId && p.IsActive, ct) < max) return null;
+        return $"O plano {plan.Name} permite até {max} produtos visíveis. Oculte um produto ou mude de plano.";
     }
 
     public async Task<string?> DeleteProductAsync(Guid storeId, Guid productId, CancellationToken ct = default)

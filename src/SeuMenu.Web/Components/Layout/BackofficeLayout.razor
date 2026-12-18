@@ -54,7 +54,7 @@
                 @if (isOwner)
                 {
                     <nav class="bo-tabbar">
-                        @foreach (var item in OwnerNav)
+                        @foreach (var item in OwnerNav.Where(i => i.InTabbar))
                         {
                             <NavLink class="bo-tab" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" Size="20" /> @item.Short</NavLink>
                         }
@@ -81,7 +81,7 @@
 </div>
 
 @code {
-    private sealed record NavItem(string Href, string Label, string Short, string Icon, NavLinkMatch Match = NavLinkMatch.Prefix);
+    private sealed record NavItem(string Href, string Label, string Short, string Icon, NavLinkMatch Match = NavLinkMatch.Prefix, bool InTabbar = true);
 
     private static readonly NavItem[] OwnerNav =
     [
@@ -91,6 +91,7 @@
         new("/painel/mesas", "Mesas e QR codes", "Mesas", "hash"),
         new("/painel/fidelidade", "Fidelidade", "Selos", "gift"),
         new("/painel/loja", "Configurações", "Loja", "store"),
+        new("/painel/plano", "Meu plano", "Plano", "wallet", InTabbar: false), // no celular, pelo atalho do Início
     ];
 
     private static string Initials(string? name)

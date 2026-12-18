@@ -4,6 +4,7 @@
 @rendermode InteractiveServer
 @inherits StorePageBase
 @inject CatalogService Catalog
+@inject StoreService Stores
 @inject IImageStorage Images
 @inject IJSRuntime JS
 
@@ -17,6 +18,12 @@
 </PageHeader>
 
 <ErrorList Errors="errors" />
+
+@if (plan?.MaxProducts is { } max && categories is { Count: > 0 })
+{
+    var visible = categories.Sum(c => c.Products.Count(p => p.IsActive));
+    <p class="small @(visible >= max ? "fw-semibold text-danger" : "text-muted")">@visible de @max produtos visíveis no plano @plan.Name. @if (visible >= max) { <a href="/painel/plano">Ver planos</a> }</p>
+}
 
 @if (categories is null)
 {
@@ -99,8 +106,13 @@ else
     private string? newCategory;
     private Guid? editingCategory;
     private IReadOnlyList<string>? errors;
+    private PlanInfo? plan;
 
-    protected override async Task OnStoreInitializedAsync() => await Reload();
+    protected override async Task OnStoreInitializedAsync()
+    {
+        if (await Stores.GetAsync(StoreId) is { } store) plan = Plans.Get(store.Plan);
+        await Reload();
+    }
 
     private async Task Reload() => categories = await Catalog.GetCategoriesWithProductsAsync(StoreId);
 
@@ -152,8 +164,10 @@ else
 
     private async Task ToggleProduct(Product p, bool active)
     {
-        await Catalog.SetProductActiveAsync(StoreId, p.Id, active);
         p.IsActive = active;
+        var result = await Catalog.SetProductActiveAsync(StoreId, p.Id, active);
+        errors = result.Errors;
+        if (!result.Succeeded) p.IsActive = !active; // volta a chave
     }
 
     private async Task DeleteProduct(Product p)

@@ -23,7 +23,7 @@ else
     <div class="table-responsive">
         <table class="table align-middle">
             <thead class="table-light">
-                <tr><th>Loja</th><th>Endereço</th><th>WhatsApp</th><th>Status</th><th></th></tr>
+                <tr><th>Loja</th><th>Endereço</th><th>WhatsApp</th><th>Plano</th><th>Status</th><th></th></tr>
             </thead>
             <tbody>
                 @foreach (var s in stores)
@@ -35,6 +35,7 @@ else
                         </td>
                         <td><a href="/@s.Slug" target="_blank">/@s.Slug</a></td>
                         <td>@s.WhatsAppNumber</td>
+                        <td>@Plans.Get(s.Plan).Name <span class="small text-muted">@(s.BillingCycle == BillingCycle.Yearly ? "anual" : "mensal")</span></td>
                         <td>
                             @if (s.IsActive) { <span class="badge badge-soft-success">Ativa</span> }
                             else { <span class="badge badge-soft-muted">Inativa</span> }
