@@ -1,0 +1,28 @@
+@* "O de sempre" do cliente ou, se ele ainda não repetiu nada, o último pedido. *@
+@{
+    var usual = History.Usual;
+    var items = usual?.Items ?? History.Orders[0].Items;
+}
+<div class="fw-bold mt-2">@(usual is null ? "Último pedido" : "O de sempre")</div>
+<ul class="customer-items">
+    @foreach (var i in items)
+    {
+        <li>
+            @i.Quantity× @i.Title
+            @foreach (var a in i.Addons) { <div class="sub">+ @a.Quantity× @a.Name</div> }
+            @foreach (var r in i.RemovedIngredients) { <div class="sub">sem @r</div> }
+            @if (!string.IsNullOrEmpty(i.Notes)) { <div class="sub fst-italic">Obs.: @i.Notes</div> }
+        </li>
+    }
+</ul>
+<div class="text-muted small mb-2">
+    @if (usual is null) { <text>Ainda não repetiu pedidos para sabermos o de sempre.</text> }
+    else if (usual.Kind == UsualKind.SameOrder) { <text>Pediu igual em @usual.Times dos últimos @usual.OutOf pedidos.</text> }
+    else { <text>O pedido varia, mas isto aparece com frequência nos últimos @usual.OutOf.</text> }
+</div>
+@if (ChildContent is not null) { <div class="d-flex gap-2 flex-wrap">@ChildContent</div> }
+
+@code {
+    [Parameter, EditorRequired] public CustomerHistory History { get; set; } = default!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -62,6 +62,8 @@ Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL +
 - Cadastro pelo site (`/cadastro`): cria a loja e o login do lojista, com `Billing.TrialDays` (7) dias até o primeiro vencimento. O admin recebe e-mail se o e-mail estiver configurado.
 - Horário automático: a loja só recebe pedidos online dentro dos horários (Brasília) **e** com a chave "Recebendo pedidos" ligada. Fechar depois da meia-noite vale (18:00 às 02:00). O balcão ignora o horário.
 - Taxa por bairro: com bairros cadastrados, o cliente escolhe numa lista e só há entrega nos bairros da lista (comparação sem acento/maiúscula). Sem bairros, vale a taxa única.
+- Escolher bairros: a lista vem do ViaCEP (`CepService.ListNeighborhoodsAsync`), com os mesmos nomes que o CEP do cliente preenche. Em cidade grande pode faltar algum: dá para buscar pelo CEP ou digitar.
+- Histórico do cliente (`/painel/clientes` e Novo pedido): reconhecido pelo telefone (`Order.PhoneKey`), só dentro da própria loja e só no painel, nunca no cardápio público. A regra do "de sempre" está em `src/MenuD.Domain/CustomerHabits.cs`.
 - Tamanhos: com tamanhos, o cliente escolhe um e vale o preço dele. Meio a meio: ligado por categoria, cobra o mais caro ou a média; o segundo sabor precisa ter o mesmo tamanho. O estoque desconta só do primeiro sabor.
 - Cupons: porcentagem ou valor (sobre os produtos) ou entrega grátis; mínimo, validade, limite de usos e "1 por telefone". Cancelar o pedido devolve o uso.
 - Status do pedido: Recebido → Em preparo → Pronto (saiu para entrega / pronto para retirar) → Concluído. O cliente acompanha em `/{slug}/pedido/{id}` (link vai na mensagem do WhatsApp).

@@ -99,4 +99,37 @@ public class CepServiceTests
     [InlineData(null, null)]
     public void Zip_code_is_formatted(string? input, string? expected) =>
         Assert.Equal(expected, DeliveryAddress.FormatZipCode(input));
+
+    [Fact]
+    public async Task Neighborhoods_are_merged_sorted_and_cached()
+    {
+        var (cep, fake) = Create(req => Json(Uri.UnescapeDataString(req.RequestUri!.AbsolutePath) == "/ws/SP/São Carlos/Rua/json/"
+            ? """[{"bairro":"Vila Nery"},{"bairro":"Centro"},{"bairro":""}]"""
+            : """[{"bairro":"centro"},{"bairro":"Água Vermelha"}]"""));
+
+        Assert.Equal(["Água Vermelha", "Centro", "Vila Nery"], await cep.ListNeighborhoodsAsync("SP", "São Carlos"));
+        var calls = fake.Calls;
+        await cep.ListNeighborhoodsAsync("SP", "São Carlos");
+        Assert.Equal(calls, fake.Calls);
+    }
+
+    [Fact]
+    public async Task Neighborhoods_partial_failure_is_used_but_not_cached()
+    {
+        var down = true;
+        var (cep, fake) = Create(req => down && !req.RequestUri!.AbsolutePath.Contains("/Rua/")
+            ? throw new HttpRequestException("fora do ar") : Json("""[{"bairro":"Centro"}]"""));
+        Assert.Equal(["Centro"], await cep.ListNeighborhoodsAsync("SP", "Araraquara"));
+        down = false;
+        var calls = fake.Calls;
+        await cep.ListNeighborhoodsAsync("SP", "Araraquara");
+        Assert.True(fake.Calls > calls);
+    }
+
+    [Fact]
+    public async Task Neighborhoods_service_down_returns_null()
+    {
+        var (cep, _) = Create(_ => throw new HttpRequestException("fora do ar"));
+        Assert.Null(await cep.ListNeighborhoodsAsync("SP", "Araraquara"));
+    }
 }

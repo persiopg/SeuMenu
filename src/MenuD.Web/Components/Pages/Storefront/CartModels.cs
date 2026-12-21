@@ -106,6 +106,37 @@ public class CartItem
             RemovedIngredientIds = line.RemovedIngredientIds.Where(id => product.Ingredients.Any(i => i.Id == id)).ToHashSet(),
         };
     }
+
+    /// <summary>
+    /// Repete um item de pedido antigo com o cardápio e os preços de hoje. O pedido guarda nomes, não Ids.
+    /// Null se o produto, o tamanho ou o segundo sabor não estão disponíveis. <paramref name="missing"/> traz as opções que sumiram.
+    /// </summary>
+    public static CartItem? FromOrderItem(OrderItem item, IReadOnlyDictionary<Guid, Product> products, out List<string> missing)
+    {
+        missing = [];
+        if (!products.TryGetValue(item.ProductId, out var product)) return null;
+        var line = new CartLine
+        {
+            ProductId = item.ProductId,
+            SizeId = product.Sizes.FirstOrDefault(s => Same(s.Name, item.SizeName))?.Id,
+            SecondFlavorId = item.SecondFlavorId,
+            Quantity = item.Quantity,
+            Notes = item.Notes,
+        };
+        foreach (var a in item.Addons)
+        {
+            if (product.Addons.FirstOrDefault(x => Same(x.Name, a.Name) && a.Quantity <= x.MaxQuantity) is { } addon) line.Addons[addon.Id] = a.Quantity;
+            else missing.Add($"{a.Quantity}x {a.Name}");
+        }
+        foreach (var r in item.RemovedIngredients)
+        {
+            if (product.Ingredients.FirstOrDefault(x => Same(x.Name, r)) is { } ingredient) line.RemovedIngredientIds.Add(ingredient.Id);
+            else missing.Add($"sem {r}");
+        }
+        return FromLine(line, products);
+
+        static bool Same(string? a, string? b) => TextSearch.Normalize(a) == TextSearch.Normalize(b);
+    }
 }
 
 /// <summary>Dados do cliente lembrados no navegador para o próximo pedido.</summary>

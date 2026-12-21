@@ -11,6 +11,8 @@ public class Order : Entity
 
     public string CustomerName { get; set; } = "";
     public string CustomerPhone { get; set; } = "";
+    /// <summary>Telefone só com DDD + número, para reconhecer o cliente (ver <see cref="CustomerHabits.PhoneKey"/>). Null = sem telefone.</summary>
+    public string? PhoneKey { get; set; }
     public FulfillmentType Fulfillment { get; set; }
     public DeliveryAddress? Address { get; set; }
     /// <summary>Mesa (somente consumo no local).</summary>

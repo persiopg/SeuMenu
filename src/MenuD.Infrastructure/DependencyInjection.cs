@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<BillingService>();
         services.AddScoped<CouponService>();
         services.AddScoped<ReportService>();
+        services.AddScoped<CustomerHistoryService>();
         services.AddScoped<SignupService>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(config.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions());

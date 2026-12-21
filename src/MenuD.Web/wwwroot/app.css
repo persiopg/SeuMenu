@@ -727,3 +727,24 @@ a:hover { color: var(--sm-primary-hover); }
     .ticket { margin: 0; width: 76mm; }
     body { background: #fff; }
 }
+
+/* Escolher bairros da cidade */
+.zone-picker { border: 1px solid var(--sm-line); border-radius: 12px; padding: 14px; margin-top: 10px; background: #F9FAFB; }
+.zone-list { max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid var(--sm-line); border-radius: 10px; }
+.zone-option { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: .9rem; cursor: pointer; margin: 0; }
+.zone-option + .zone-option { border-top: 1px solid #F3F4F6; }
+.zone-option:hover { background: #F9FAFB; }
+.zone-option .form-check-input { margin: 0; flex-shrink: 0; }
+.zone-option.added { color: var(--sm-muted); cursor: default; }
+
+/* Cliente reconhecido ("o de sempre") */
+.customer-suggest { border: 1px solid var(--sm-line); border-radius: 12px; overflow: hidden; margin-top: 6px; }
+.customer-suggest button { display: flex; justify-content: space-between; gap: 10px; width: 100%; border: 0; background: #fff; padding: 9px 12px; font-size: .88rem; text-align: left; }
+.customer-suggest button + button { border-top: 1px solid #F3F4F6; }
+.customer-suggest button:hover { background: #F9FAFB; }
+.customer-card { background: #F9FAFB; border: 1px solid var(--sm-line); border-radius: 12px; padding: 12px; margin-top: 6px; font-size: .88rem; }
+.customer-items { list-style: none; margin: 4px 0 8px; padding: 0; }
+.customer-items .sub { color: var(--sm-muted); font-size: .8rem; padding-left: 12px; }
+.customer-row { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; width: 100%; border: 0; background: none; text-align: left; padding: 12px 0; }
+.customer-row + .customer-row, .customer-detail + .customer-row { border-top: 1px solid var(--sm-line); }
+.customer-detail { padding: 0 0 16px; }

@@ -131,9 +131,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             e.HasIndex(o => new { o.StoreId, o.Number }).IsUnique();
             e.HasIndex(o => new { o.StoreId, o.CreatedAt });
+            e.HasIndex(o => new { o.StoreId, o.PhoneKey, o.Number });
             e.HasOne<Store>().WithMany().HasForeignKey(o => o.StoreId).OnDelete(DeleteBehavior.Cascade);
             e.Property(o => o.CustomerName).HasMaxLength(120);
             e.Property(o => o.CustomerPhone).HasMaxLength(30);
+            e.Property(o => o.PhoneKey).HasMaxLength(15);
             e.Property(o => o.Notes).HasMaxLength(500);
             e.Property(o => o.TableNumber).HasMaxLength(10);
             e.Property(o => o.RewardRedeemed).HasMaxLength(120);

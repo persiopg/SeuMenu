@@ -7,6 +7,7 @@
 @inject StoreService Stores
 @inject OrderService OrderSvc
 @inject LoyaltyService Loyalty
+@inject CustomerHistoryService History
 
 <PageTitle>Novo pedido - Painel</PageTitle>
 
@@ -95,6 +96,52 @@
                         <button class="@(fulfillment == FulfillmentType.Delivery ? "active" : "")" @onclick="() => fulfillment = FulfillmentType.Delivery"><Icon Name="bike" Size="16" /> Entrega</button>
                     </div>
 
+                    @* ---------- Cliente: nome ou telefone reconhece quem já pediu ---------- *@
+                    <div class="mb-3">
+                        <input class="form-control" placeholder="Cliente: nome ou telefone (opcional)" aria-label="Nome ou telefone do cliente" autocomplete="off" maxlength="120"
+                               value="@customerName" @oninput="OnCustomerInput" @onchange="OnCustomerDone" />
+                        @if (history is null && suggestions.Count > 0)
+                        {
+                            <div class="customer-suggest">
+                                @foreach (var c in suggestions)
+                                {
+                                    <button @key="c.PhoneKey" @onclick="() => SelectCustomer(c.PhoneKey)">
+                                        <span><strong>@c.Name</strong> · @Formatting.Phone(c.PhoneKey)</span>
+                                        <span class="text-muted">@c.Orders @(c.Orders == 1 ? "pedido" : "pedidos")</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                        @if (history is not null)
+                        {
+                            <div class="customer-card">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div>
+                                        <strong>@history.Summary.Name</strong> · @Formatting.Phone(history.Summary.PhoneKey)
+                                        <div class="text-muted small">@history.Summary.Orders @(history.Summary.Orders == 1 ? "pedido" : "pedidos") · último em @Billing.BrazilTime(history.Summary.LastOrderAt).ToString("dd/MM/yyyy")</div>
+                                    </div>
+                                    <button class="btn btn-sm btn-icon btn-light" @onclick="ForgetCustomerData" aria-label="Não é este cliente" title="Não é este cliente"><Icon Name="x" Size="14" /></button>
+                                </div>
+                                <CustomerUsual History="history">
+                                    @if (history.Usual is { } usual)
+                                    {
+                                        <button class="btn btn-sm btn-primary" @onclick="() => Repeat(usual.Items)"><Icon Name="plus" Size="14" /> Adicionar o de sempre</button>
+                                    }
+                                    @if (history.Usual is not { Kind: UsualKind.SameOrder } u || !ReferenceEquals(u.Items, history.Orders[0].Items))
+                                    {
+                                        <button class="btn btn-sm btn-light" @onclick="() => Repeat(history.Orders[0].Items)">Repetir o último</button>
+                                    }
+                                </CustomerUsual>
+                            </div>
+                        }
+                        @if (repeatWarnings.Count > 0)
+                        {
+                            <div class="alert alert-warning small py-2 mt-2 mb-0" role="status">
+                                @foreach (var w in repeatWarnings) { <div>@w</div> }
+                            </div>
+                        }
+                    </div>
+
                     @if (ticket.Count == 0)
                     {
                         <div class="text-center text-muted small py-4">Toque nos produtos para adicionar.</div>
@@ -118,7 +165,6 @@
                     }
 
                     <div class="mt-3 vstack gap-2">
-                        <input class="form-control" placeholder="Nome do cliente (opcional)" @bind="customerName" />
                         @if (store.LoyaltyActiveAt(DateTimeOffset.UtcNow))
                         {
                             <div class="loyalty-box">
@@ -171,7 +217,7 @@
                         }
                         @if (fulfillment != FulfillmentType.DineIn)
                         {
-                            <input class="form-control" placeholder="@(fulfillment == FulfillmentType.Delivery ? "Telefone com DDD" : "Telefone (opcional, para avisar no WhatsApp)")" inputmode="tel" @bind="phone" />
+                            <input class="form-control" placeholder="@(fulfillment == FulfillmentType.Delivery ? "Telefone com DDD" : "Telefone (opcional, para avisar no WhatsApp)")" inputmode="tel" @bind="phone" @bind:after="OnPhoneChanged" />
                         }
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
@@ -278,6 +324,98 @@
     private string? loyaltyError;
     private bool useReward;
 
+    // Cliente reconhecido pelo telefone: histórico e "o de sempre"
+    [SupplyParameterFromQuery(Name = "cliente")] private string? ClienteParam { get; set; }
+    private List<CustomerSummary>? customers;
+    private List<CustomerSummary> suggestions = [];
+    private CustomerHistory? history;
+    private List<string> repeatWarnings = [];
+
+    private async Task OnCustomerInput(ChangeEventArgs e)
+    {
+        customerName = e.Value?.ToString();
+        if (history is not null) return; // já escolhido: só está corrigindo o nome
+        if (string.IsNullOrWhiteSpace(customerName) || customerName.Trim().Length < 2)
+        {
+            suggestions = [];
+            return;
+        }
+        customers ??= await History.ListAsync(StoreId);
+        suggestions = CustomerHistoryService.Search(customers, customerName).Take(5).ToList();
+        // Telefone completo de quem já pediu: reconhece direto.
+        if (CustomerHabits.PhoneKey(customerName) is { } key && !customerName.Any(char.IsLetter) && customers.Any(c => c.PhoneKey == key)) await SelectCustomer(key);
+    }
+
+    /// <summary>Digitou um telefone novo no campo do cliente: passa para o campo de telefone.</summary>
+    private void OnCustomerDone()
+    {
+        if (history is not null || customerName is null || customerName.Any(char.IsLetter) || CustomerHabits.PhoneKey(customerName) is null) return;
+        if (suggestions.Count > 0) return; // pode estar clicando na sugestão
+        phone = customerName;
+        customerName = null;
+    }
+
+    private async Task OnPhoneChanged()
+    {
+        if (CustomerHabits.PhoneKey(phone) is { } key && key != history?.Summary.PhoneKey)
+        {
+            // Outro telefone, outro cliente: nada do anterior pode ficar.
+            if (history is not null) ForgetCustomerData();
+            phone = Formatting.Phone(key);
+            await SelectCustomer(key);
+        }
+    }
+
+    private async Task SelectCustomer(string key)
+    {
+        if (await History.GetAsync(StoreId, key) is not { } found) return;
+        history = found;
+        suggestions = [];
+        repeatWarnings = [];
+        // Nome já digitado pelo atendente fica; busca por parte do nome ou telefone é trocada pelo nome completo.
+        if (string.IsNullOrWhiteSpace(customerName) || CustomerHistoryService.Search([found.Summary], customerName).Any()) customerName = found.Summary.Name;
+        phone = Formatting.Phone(key);
+        if (found.Address is { } a && string.IsNullOrWhiteSpace(address.Street))
+            address = new DeliveryAddress
+            {
+                Street = a.Street, Number = a.Number, Complement = a.Complement, Neighborhood = a.Neighborhood, Reference = a.Reference, ZipCode = a.ZipCode,
+            };
+    }
+
+    /// <summary>Limpa tudo o que veio do cadastro, para o endereço de um cliente não ir para outro.</summary>
+    private void ForgetCustomerData()
+    {
+        history = null;
+        customerName = phone = null;
+        address = new();
+        suggestions = [];
+        repeatWarnings = [];
+    }
+
+    /// <summary>Põe na comanda os itens de um pedido antigo, com o cardápio e os preços de hoje.</summary>
+    private void Repeat(IReadOnlyList<OrderItem> items)
+    {
+        repeatWarnings = [];
+        var products = store!.Categories.SelectMany(c => c.Products).ToDictionary(p => p.Id);
+        foreach (var old in items)
+        {
+            var item = CartItem.FromOrderItem(old, products, out var missing);
+            var max = item is null ? 0 : MaxQty(item.Product, item.Key);
+            if (item is null || max < 1)
+            {
+                repeatWarnings.Add($"{old.Title} não está disponível agora.");
+                continue;
+            }
+            if (item.Quantity > max)
+            {
+                repeatWarnings.Add($"Só temos {max} de {item.Title}.");
+                item.Quantity = max;
+            }
+            if (missing.Count > 0) repeatWarnings.Add($"{item.Title}: o cardápio não tem mais {string.Join(", ", missing)}.");
+            ticket.Add(item);
+        }
+    }
+
     private decimal Subtotal => ticket.Sum(i => i.LineTotal);
     /// <summary>Taxa do bairro; bairro fora da lista usa a taxa única (o atendente combina com o cliente).</summary>
     private decimal Fee => fulfillment == FulfillmentType.Delivery ? store!.DeliveryFeeFor(address.Neighborhood) ?? store.DeliveryFee : 0m;
@@ -289,6 +427,7 @@
         store = info is null ? null : await Stores.GetMenuAsync(info.Slug);
         if (store is null) loadError = "A loja está inativa. Fale com o suporte para reativar.";
         else if (store.Categories.Count == 0) loadError = "Cadastre produtos no Cardápio para lançar pedidos.";
+        else if (!string.IsNullOrWhiteSpace(ClienteParam)) await SelectCustomer(ClienteParam);
     }
 
     private IEnumerable<Product> VisibleProducts()
@@ -352,7 +491,8 @@
         var result = await OrderSvc.PlaceCounterOrderAsync(StoreId, new PlaceOrderRequest
         {
             CustomerName = string.IsNullOrWhiteSpace(customerName) ? loyaltyCard?.FirstName ?? "" : customerName,
-            CustomerPhone = fulfillment == FulfillmentType.DineIn ? "" : phone ?? "",
+            // Na mesa o campo de telefone não aparece: só vai se o cliente foi reconhecido.
+            CustomerPhone = fulfillment == FulfillmentType.DineIn && history is null ? "" : phone ?? "",
             Fulfillment = fulfillment,
             Address = address,
             TableNumber = tableNumber,
@@ -385,6 +525,10 @@
         payment = PaymentMethods.None;
         changeFor = null;
         showTicket = false;
+        history = null;
+        customers = null; // o pedido que acabou de entrar conta no histórico
+        suggestions = [];
+        repeatWarnings = [];
         ClearCard();
     }
 

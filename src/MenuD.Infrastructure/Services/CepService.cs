@@ -52,6 +52,57 @@ public class CepService(HttpClient http, IMemoryCache cache, ILogger<CepService>
         return result;
     }
 
+    /// <summary>Palavras comuns em nomes de rua. O ViaCEP devolve até 50 ruas por busca; juntando várias, aparecem quase todos os bairros.</summary>
+    private static readonly string[] StreetTerms =
+    [
+        "Rua", "Avenida", "Praça", "Travessa", "Alameda", "José", "João", "Maria", "Antônio", "Santo", "São", "Doutor",
+        "Professor", "Francisco", "Carlos", "Pedro", "Luiz", "Paulo", "Manoel", "Santa",
+    ];
+
+    /// <summary>
+    /// Bairros da cidade, em ordem alfabética, com o mesmo nome que a busca de CEP do cliente preenche.
+    /// Em cidade grande a lista pode não ser completa. Null = serviço fora do ar.
+    /// </summary>
+    public async Task<IReadOnlyList<string>?> ListNeighborhoodsAsync(string state, string city, CancellationToken ct = default)
+    {
+        var cacheKey = $"bairros:{state}:{TextSearch.Normalize(city)}";
+        if (cache.TryGetValue(cacheKey, out IReadOnlyList<string>? cached) && cached is not null) return cached;
+
+        using var gate = new SemaphoreSlim(4); // sem sobrecarregar um serviço gratuito
+        var answers = await Task.WhenAll(StreetTerms.Select(async term =>
+        {
+            await gate.WaitAsync(ct);
+            try { return await SearchStreetsAsync(state, city, term, ct); }
+            finally { gate.Release(); }
+        }));
+        if (answers.All(a => a is null)) return null;
+
+        var names = answers.OfType<ViaCepResponse[]>().SelectMany(a => a)
+            .Select(a => Clean(a.Bairro)).OfType<string>()
+            .DistinctBy(TextSearch.Normalize)
+            .OrderBy(TextSearch.Normalize, StringComparer.Ordinal).ToList();
+        // Só guarda se todas as buscas responderam, para não fixar uma lista pela metade.
+        if (names.Count > 0 && answers.All(a => a is not null)) cache.Set(cacheKey, (IReadOnlyList<string>)names, TimeSpan.FromDays(7));
+        return names;
+    }
+
+    private async Task<ViaCepResponse[]?> SearchStreetsAsync(string state, string city, string term, CancellationToken ct)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            return await http.GetFromJsonAsync<ViaCepResponse[]>(
+                $"ws/{Uri.EscapeDataString(state)}/{Uri.EscapeDataString(city)}/{Uri.EscapeDataString(term)}/json/", timeout.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+            if (ct.IsCancellationRequested) throw;
+            logger.LogWarning(ex, "Busca de bairros indisponível");
+            return null;
+        }
+    }
+
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
     private static bool IsError(System.Text.Json.JsonElement? e) =>

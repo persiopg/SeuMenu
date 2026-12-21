@@ -128,9 +128,14 @@
                     </div>
                 }
                 <div class="d-flex gap-2 flex-wrap">
+                    <button class="btn btn-sm @(pickerOpen ? "btn-light" : "btn-primary")" @onclick="() => pickerOpen = !pickerOpen"><Icon Name="search" Size="14" /> Escolher bairros da cidade</button>
                     <button class="btn btn-sm btn-light" @onclick="AddZone">+ Bairro</button>
                     <button class="btn btn-sm btn-light" @onclick="() => bulkOpen = !bulkOpen">Colar uma lista</button>
                 </div>
+                @if (pickerOpen)
+                {
+                    <NeighborhoodPicker Store="store" Changed="StateHasChanged" />
+                }
                 @if (bulkOpen)
                 {
                     <div class="mt-2">
@@ -174,6 +179,7 @@
     private bool busy;
     private bool saved;
     private IReadOnlyList<string>? errors;
+    private bool pickerOpen;
     private bool bulkOpen;
     private string? bulkText;
     private decimal bulkFee;

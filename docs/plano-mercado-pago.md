@@ -22,14 +22,15 @@ O botão **Recebi** do admin e o Pix manual continuam existindo. Sem a chave do 
 
 O começo da programação não depende de nenhum desses itens. O teste com o Mercado Pago depende do token de teste.
 
-## Decisões a confirmar
+## Decisões
 
-| Pergunta | Sugestão |
+| Pergunta | Resposta |
 |---|---|
-| O lojista pode escolher entre mensal e anual na hora de pagar? | Sim. Hoje só o admin troca. |
-| O lojista pode trocar de plano sozinho? | Ainda não. Continua pelo suporte, porque exige acertar a diferença de valor. |
-| Por quanto tempo vale cada QR code? | 24 horas. Depois é só gerar outro. |
-| Quem paga a taxa? | O Menu-D. O preço do lojista não muda. |
+| O lojista pode escolher entre mensal e anual na hora de pagar? | **Sim** (confirmado em 20/12/2026). Hoje só o admin troca. |
+| O lojista pode trocar de plano sozinho? | **Ainda não** (confirmado em 20/12/2026). Continua pelo suporte, porque exige acertar a diferença de valor. |
+| Por quanto tempo vale cada QR code? | Sugestão: 24 horas. Depois é só gerar outro. |
+| Quem paga a taxa? | Sugestão: o Menu-D. O preço do lojista não muda. |
+| Como evitar vários testes grátis da mesma pessoa? | **Um teste por CPF ou CNPJ** (escolhido em 20/12/2026). |
 
 ## Etapas
 
@@ -68,7 +69,19 @@ O começo da programação não depende de nenhum desses itens. O teste com o Me
 - **Admin:** em Cobrança e suporte, mostra se está configurado. No lojista, mostra se o pagamento foi automático ou manual, e os que precisam de conferência.
 - **Política de privacidade:** informar que o e-mail do lojista vai para o Mercado Pago.
 
-### 7. Testes e publicação
+### 7. Um teste grátis por CPF ou CNPJ
+- Campo obrigatório "CPF ou CNPJ" em `/cadastro`, com o motivo ao lado: "Usamos para liberar um teste grátis por pessoa ou empresa".
+- Valida os dígitos verificadores, sem consultar a Receita. Aceita o CNPJ novo, com letras.
+- Documento que já usou o teste: não cria a loja e mostra "Este CPF ou CNPJ já usou o teste grátis. Entre na sua conta ou fale com o suporte". O admin pode criar uma segunda loja para quem tem duas de verdade.
+- `Store.Document` guarda o documento. Só o admin vê; o lojista não troca sozinho.
+- Nova tabela `TrialUse`, com índice único, guarda só um código embaralhado do documento (HMAC com chave secreta do servidor). Ela continua valendo se a loja for apagada e barra dois cadastros ao mesmo tempo.
+- O documento nunca vai para logs nem para o e-mail de loja nova.
+- Lojas que já existem ficam sem documento e não são bloqueadas. O admin pode preencher.
+- Limite de tentativas em `/cadastro`, para ninguém ficar testando documentos.
+- Política de privacidade: informar que o documento é guardado, para quê e por quanto tempo.
+- Testes: CPF e CNPJ válidos e inválidos, com e sem pontuação, CNPJ com letras, documento repetido, loja apagada, dois cadastros ao mesmo tempo.
+
+### 8. Testes e publicação
 - Testes automáticos: pagamento normal, aviso repetido, assinatura inválida, valor diferente, cobrança expirada, troca de plano com QR aberto, "Recebi" e Pix ao mesmo tempo, loja pausada que volta, Mercado Pago fora do ar.
 - A migration e as telas também rodam no PostgreSQL de verdade: os testes em memória não pegam erro de fuso.
 - No ambiente de teste, `payer.first_name = "APRO"` aprova a order sozinha.
@@ -79,12 +92,12 @@ O começo da programação não depende de nenhum desses itens. O teste com o Me
 
 - Assinatura no cartão, com cobrança automática todo mês.
 - Troca de plano pelo próprio lojista.
-- Confirmação de e-mail no cadastro e trava contra quem cria outra loja só para ganhar mais 7 dias grátis.
+- Confirmação de e-mail no cadastro.
 - Emissão de nota fiscal.
 
 ## Conferir ao programar
 
-- Se o Mercado Pago aceita o Pix sem CPF e sem endereço. O exemplo oficial não envia nenhum dos dois, mas um trecho da referência fala em endereço.
+- Se o Mercado Pago aceita o Pix sem CPF e sem endereço. Se exigir CPF ou CNPJ, usar o do cadastro e informar isso na política de privacidade. O exemplo oficial não envia nenhum dos dois, mas um trecho da referência fala em endereço.
 - Status da order com Pix pendente: a documentação mostra `action_required` com `waiting_transfer` em uma página e `waiting_payment` em outra. Tratar qualquer `action_required` como pendente.
 - Se o SDK funciona no .NET 11 (ele declara .NET 8 ou mais novo).
 

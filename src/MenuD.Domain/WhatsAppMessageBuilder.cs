@@ -9,6 +9,14 @@ public static class Formatting
 
     public static string Money(decimal value) => value.ToString("C", PtBr);
 
+    /// <summary>"11999998888" → "(11) 99999-8888". Fora do padrão brasileiro, devolve como veio.</summary>
+    public static string Phone(string? digits) => digits switch
+    {
+        { Length: 11 } d => $"({d[..2]}) {d[2..7]}-{d[7..]}",
+        { Length: 10 } d => $"({d[..2]}) {d[2..6]}-{d[6..]}",
+        _ => digits ?? "",
+    };
+
     /// <summary>Valor para campo de digitação, sem o "R$": 1234.5 → "1.234,50".</summary>
     public static string MoneyInput(decimal value) => value.ToString("N2", PtBr);
 

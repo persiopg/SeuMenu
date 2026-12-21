@@ -87,7 +87,7 @@ else
                         }
                     </ul>
                     <div class="order-meta">
-                        @if (!string.IsNullOrEmpty(o.CustomerPhone)) { <div><span>Telefone</span>@o.CustomerPhone</div> }
+                        @if (!string.IsNullOrEmpty(o.CustomerPhone)) { <div><span>Telefone</span>@o.CustomerPhone @if (o.PhoneKey is not null) { <a class="ms-1" href="/painel/clientes?tel=@o.PhoneKey">Ver histórico</a> }</div> }
                         @if (o.Address is not null) { <div><span>Endereço</span>@o.Address</div> }
                         @if (o.Fulfillment == FulfillmentType.DineIn) { <div><span>Mesa</span>@o.TableNumber</div> }
                         <div><span>Pagamento</span>@Formatting.PaymentLabel(o.PaymentMethod)@(o.ChangeFor is not null ? $" (troco p/ {Formatting.Money(o.ChangeFor.Value)})" : "")</div>

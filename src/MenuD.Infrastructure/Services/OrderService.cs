@@ -176,6 +176,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             StoreId = store.Id,
             CustomerName = req.CustomerName.Trim(),
             CustomerPhone = req.CustomerPhone.Trim(),
+            PhoneKey = CustomerHabits.PhoneKey(req.CustomerPhone),
             Fulfillment = req.Fulfillment,
             Address = req.Fulfillment == FulfillmentType.Delivery ? Clean(req.Address) : null,
             TableNumber = dineIn ? req.TableNumber!.Trim() : null,
