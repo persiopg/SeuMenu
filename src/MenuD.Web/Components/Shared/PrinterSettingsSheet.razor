@@ -39,11 +39,11 @@
             <p class="small text-muted">A via da cozinha sai em letra grande, sem preços: só o que preparar.</p>
 
             <div class="section-card mt-3 mb-0">
-                <strong>Para não aparecer a janela de impressão a cada pedido</strong>
+                <strong>Para não aparecer a janela de impressão a cada pedido (e o som tocar sempre)</strong>
                 <ol class="printer-steps">
                     <li>No Windows, deixe a impressora de pedidos como <strong>impressora padrão</strong>.</li>
                     <li>Crie um atalho do Google Chrome na área de trabalho, clique com o botão direito nele e vá em <strong>Propriedades</strong>.</li>
-                    <li>No campo <strong>Destino</strong>, coloque um espaço no final e escreva <code>--kiosk-printing</code>. Clique em OK.</li>
+                    <li>No campo <strong>Destino</strong>, coloque um espaço no final e escreva <code>--kiosk-printing --autoplay-policy=no-user-gesture-required</code>. Clique em OK.</li>
                     <li>Feche todas as janelas do Chrome e abra o painel por esse atalho.</li>
                 </ol>
             </div>

@@ -5,6 +5,15 @@ namespace MenuD.Tests;
 public class WhatsAppMessageBuilderTests
 {
     [Theory]
+    [InlineData("16993667884", "(16) 99366-7884")]
+    [InlineData("+55 16 99366-7884", "(16) 99366-7884")]
+    [InlineData("1633334444", "(16) 3333-4444")]
+    [InlineData(" (16) 99366-7884 ", "(16) 99366-7884")]
+    [InlineData("+1 415 555 0100", "+1 415 555 0100")] // de fora: fica como veio
+    public void Phone_display_formats_brazilian_numbers(string typed, string expected) =>
+        Assert.Equal(expected, Formatting.PhoneDisplay(typed));
+
+    [Theory]
     [InlineData("30,00", "30")]
     [InlineData("1.234,56", "1234.56")]
     [InlineData("0,05", "0.05")]

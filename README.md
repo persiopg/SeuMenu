@@ -2,7 +2,7 @@
 
 Site: https://menu-d.com.br (no código, os projetos usam `MenuD`, já que C# não aceita hífen em nomes)
 
-Plataforma white-label de cardápio digital: o cliente monta o pedido e ele chega pronto no WhatsApp da loja.
+Plataforma white-label de cardápio digital: o cliente monta o pedido e ele chega direto no painel da loja (som, aviso e impressão automática).
 
 | Área | URL | Quem acessa |
 |---|---|---|
@@ -31,7 +31,7 @@ tests/MenuD.Tests         unitários + integração (banco em memória)
 Testes: `dotnet test`
 
 ### Carteirinha de fidelidade (login com Google)
-O cliente entra em `/carteirinha` com o Google. Para ligar o login de verdade, crie um
+O cliente entra em `/perfil` com o Google (o antigo `/carteirinha` redireciona para lá, por causa dos QR codes já impressos). Para ligar o login de verdade, crie um
 "ID do cliente OAuth" (tipo *Aplicativo da Web*) no Google Cloud Console, com o redirecionamento
 `https://menu-d.com.br/signin-google` (local: `http://localhost:5054/signin-google`), e guarde:
 
@@ -57,7 +57,7 @@ Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL +
 - Imagens enviadas são otimizadas no servidor (SkiaSharp): viram WebP, sem metadados, com no máximo 512px (logo) ou 1200px (produto). Limites em `Storage` no appsettings.
 - Carteirinha: o selo entra só quando o pedido é **concluído**; cancelar um pedido com prêmio devolve os selos.
   Para parar o programa, a loja marca um encerramento com prazo: ele vale até a data e quem tem selos é avisado na carteirinha (o cardápio mostra só a data e o atalho para ela).
-  A loja não vê dados do cliente (só o primeiro nome). O cliente pode excluir a conta em `/carteirinha` (LGPD).
+  A loja não vê dados do cliente (só o primeiro nome). No perfil o cliente vê os pedidos feitos com a conta, as carteirinhas e "Meus dados" (`/perfil/dados`: telefone e endereços), e pode excluir a conta (LGPD).
 - A Política de Privacidade (`/privacidade`) é um **rascunho**: revisar com advogado antes de publicar.
 - Cadastro pelo site (`/cadastro`): cria a loja e o login do lojista, com `Billing.TrialDays` (7) dias até o primeiro vencimento. O admin recebe e-mail se o e-mail estiver configurado.
 - Horário automático: a loja só recebe pedidos online dentro dos horários (Brasília) **e** com a chave "Recebendo pedidos" ligada. Fechar depois da meia-noite vale (18:00 às 02:00). O balcão ignora o horário.

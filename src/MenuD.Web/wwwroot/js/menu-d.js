@@ -63,10 +63,13 @@ window.menuD = (() => {
         if (!audio && Ctx) audio = new Ctx();
         return audio;
     }
-    document.addEventListener("pointerdown", () => {
+    // Qualquer clique ou tecla no painel já libera o som.
+    const unlockSound = () => {
         if (!document.querySelector("[data-order-alert]")) return;
         try { audioContext()?.resume(); } catch { /* sem som */ }
-    }, true);
+    };
+    document.addEventListener("pointerdown", unlockSound, true);
+    document.addEventListener("keydown", unlockSound, true);
 
     function soundReady() { return !!audio && audio.state === "running"; }
 
@@ -102,7 +105,9 @@ window.menuD = (() => {
     let baseTitle = null, blink = null;
     /** Toca o som, pisca o título da aba e, com a aba escondida, mostra notificação. Devolve true se o som tocou. */
     async function orderAlert(text, count) {
-        if (audio && audio.state === "suspended") { try { await audio.resume(); } catch { /* bloqueado */ } }
+        // Cria o som aqui também: com o Chrome liberado para tocar sem clique, nem precisa de clique antes.
+        // Sem clique, o navegador pode deixar o resume() esperando para sempre: espera no máximo meio segundo.
+        try { const c = audioContext(); if (c && c.state === "suspended") await Promise.race([c.resume(), new Promise(r => setTimeout(r, 500))]); } catch { /* bloqueado */ }
         const played = chime();
         if (baseTitle === null) baseTitle = document.title;
         clearInterval(blink);
@@ -119,6 +124,80 @@ window.menuD = (() => {
         blink = null;
         if (baseTitle !== null) document.title = baseTitle;
         baseTitle = null;
+    }
+
+    /*
+     * Aviso de pedido no celular (Web Push). O navegador cria uma "inscrição" deste aparelho, e o
+     * servidor guarda para mandar o aviso mesmo com o painel fechado.
+     * iPhone/iPad: só funciona com o painel adicionado à Tela de Início e aberto pelo ícone.
+     */
+    const PUSH_SCOPE = "/painel/";
+
+    function pushDevice() {
+        const ua = navigator.userAgent;
+        if (/iPhone/.test(ua)) return "iPhone";
+        if (/iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return "iPad";
+        if (/Android/.test(ua)) return "Android";
+        if (/Windows/.test(ua)) return "Computador (Windows)";
+        if (/Mac/.test(ua)) return "Computador (Mac)";
+        return "Aparelho";
+    }
+
+    const isIos = () => /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+    async function pushRegistration() {
+        return await navigator.serviceWorker.register("/sw.js", { scope: PUSH_SCOPE });
+    }
+
+    /** Situação neste aparelho: supported, needsHomeScreen (iPhone fora do ícone), permission, endpoint. */
+    async function pushStatus() {
+        const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+        const result = { supported, needsHomeScreen: isIos() && !isStandalone(), permission: "Notification" in window ? Notification.permission : "unsupported", endpoint: null, device: pushDevice() };
+        if (!supported) return result;
+        try {
+            const reg = await navigator.serviceWorker.getRegistration(PUSH_SCOPE);
+            const sub = reg ? await reg.pushManager.getSubscription() : null;
+            result.endpoint = sub ? sub.endpoint : null;
+        } catch { /* sem inscrição */ }
+        return result;
+    }
+
+    const keyBytes = base64url => {
+        const s = base64url.replace(/-/g, "+").replace(/_/g, "/");
+        const raw = atob(s + "=".repeat((4 - s.length % 4) % 4));
+        return Uint8Array.from(raw, c => c.charCodeAt(0));
+    };
+    const toBase64Url = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+    /** Pede permissão e inscreve este aparelho. Devolve { endpoint, p256dh, auth, device } ou { error }. */
+    async function pushSubscribe(publicKey) {
+        try {
+            const permission = await Notification.requestPermission();
+            if (permission !== "granted") return { error: permission === "denied" ? "bloqueado" : "sem-permissao" };
+            const reg = await pushRegistration();
+            await navigator.serviceWorker.ready;
+            let sub = await reg.pushManager.getSubscription();
+            // Chave do servidor mudou (ou inscrição antiga): refaz.
+            if (sub && sub.options && sub.options.applicationServerKey &&
+                toBase64Url(sub.options.applicationServerKey) !== publicKey) { await sub.unsubscribe(); sub = null; }
+            if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+            return { endpoint: sub.endpoint, p256dh: toBase64Url(sub.getKey("p256dh")), auth: toBase64Url(sub.getKey("auth")), device: pushDevice() };
+        } catch (e) {
+            return { error: String(e && e.message || e) };
+        }
+    }
+
+    /** Desinscreve este aparelho. Devolve o endereço que tinha (para o servidor apagar). */
+    async function pushUnsubscribe() {
+        try {
+            const reg = await navigator.serviceWorker.getRegistration(PUSH_SCOPE);
+            const sub = reg ? await reg.pushManager.getSubscription() : null;
+            if (!sub) return null;
+            const endpoint = sub.endpoint;
+            await sub.unsubscribe();
+            return endpoint;
+        } catch { return null; }
     }
 
     /*
@@ -192,6 +271,42 @@ window.menuD = (() => {
     });
 
     /**
+     * Telefone (data-phone): vira "(16) 99366-7884" enquanto se digita. Apagando, não mexe (senão o
+     * traço ou o parêntese voltariam e a pessoa não conseguiria apagar); formata de novo ao sair do campo.
+     * Com mais de 11 números (ex.: telefone de fora), fica como foi digitado.
+     */
+    const isPhone = el => el instanceof HTMLInputElement && el.dataset.phone !== undefined;
+
+    function formatPhone(value) {
+        if (/^\s*\+/.test(value) && !/^\s*\+\s*55/.test(value)) return value; // número de outro país
+        let d = value.replace(/\D/g, "");
+        if (d.length > 11 && d.startsWith("55")) d = d.slice(2); // colou com o +55 do Brasil
+        if (d.length > 11 || !d) return d.length > 11 ? value : "";
+        if (d.length <= 2) return `(${d}`;
+        const ddd = d.slice(0, 2), rest = d.slice(2);
+        if (rest.length <= 4) return `(${ddd}) ${rest}`;
+        const cut = rest.length === 9 ? 5 : 4; // celular tem 9 números depois do DDD
+        return `(${ddd}) ${rest.slice(0, cut)}-${rest.slice(cut)}`;
+    }
+
+    document.addEventListener("focusin", e => { if (isPhone(e.target)) e.target.dataset.phoneStart = e.target.value; });
+    // O navegador já avisou o Blazor deste valor: não precisa avisar de novo ao sair do campo.
+    document.addEventListener("change", e => { if (isPhone(e.target) && e.isTrusted) e.target.dataset.phoneStart = e.target.value; }, true);
+    document.addEventListener("input", e => {
+        if (!isPhone(e.target) || e.inputType?.startsWith("delete")) return;
+        e.target.value = formatPhone(e.target.value);
+        e.target.setSelectionRange(e.target.value.length, e.target.value.length);
+    }, true);
+    document.addEventListener("focusout", e => {
+        const el = e.target;
+        if (!isPhone(el)) return;
+        el.value = formatPhone(el.value);
+        // O script trocou o texto: avisa o Blazor, já que o navegador pode não disparar "change" sozinho.
+        if (el.dataset.phoneStart !== el.value) el.dispatchEvent(new Event("change", { bubbles: true }));
+        el.dataset.phoneStart = el.value;
+    }, true);
+
+    /**
      * Campos de valor (data-money): o que se digita entra como centavos, da direita para a esquerda.
      * Como o script troca o texto, o navegador pode não disparar "change" sozinho: avisamos o Blazor ao sair do campo.
      */
@@ -223,5 +338,6 @@ window.menuD = (() => {
     document.addEventListener("focusout", e => { if (isMoney(e.target)) commitMoney(e.target); }, true);
     document.addEventListener("keydown", e => { if (e.key === "Enter" && isMoney(e.target)) commitMoney(e.target); }, true);
 
-    return { copy, soundReady, enableSound, orderAlert, clearAlert, printerSettings, savePrinterSettings, autoPrintOn, autoPrint };
+    return { copy, soundReady, enableSound, orderAlert, clearAlert, printerSettings, savePrinterSettings, autoPrintOn, autoPrint,
+        pushStatus, pushSubscribe, pushUnsubscribe };
 })();

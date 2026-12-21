@@ -12,7 +12,7 @@
             <div class="plan-yearly">No anual, <strong>R$ @p.YearlyMonthlyPrice.ToString("0") por mês</strong> (@Formatting.Money(p.YearlyTotal) por ano)</div>
             <ul class="plan-features">
                 <li><Icon Name="check" Size="16" /> @p.ProductsText</li>
-                <li><Icon Name="check" Size="16" /> Pedidos de entrega e retirada no WhatsApp</li>
+                <li><Icon Name="check" Size="16" /> Pedidos de entrega e retirada direto no painel</li>
                 <li class="@(p.DineIn ? "" : "off")"><Icon Name="@(p.DineIn ? "check" : "x")" Size="16" /> <span>@(p.DineIn ? "Atendimento em mesa com QR code" : "Sem atendimento em mesa")</span></li>
                 <li class="@(p.Loyalty ? "" : "off")"><Icon Name="@(p.Loyalty ? "check" : "x")" Size="16" /> <span>@(p.Loyalty ? "Carteirinha de fidelidade" : "Sem carteirinha de fidelidade")</span></li>
             </ul>

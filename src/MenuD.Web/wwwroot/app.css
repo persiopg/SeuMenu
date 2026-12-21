@@ -781,3 +781,30 @@ a:hover { color: var(--sm-primary-hover); }
 .message-option svg { flex: none; margin-top: 2px; color: var(--sm-muted); }
 .message-option > span { min-width: 0; }
 .message-text { display: block; color: var(--sm-muted); font-size: .85rem; white-space: pre-line; overflow-wrap: anywhere; margin-top: 2px; }
+
+/* Meus dados (carteirinha) */
+.profile-title { font-size: 1.05rem; font-weight: 800; margin: 0 0 12px; }
+.profile-address { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+.profile-address + .profile-address { border-top: 1px solid var(--sm-line); }
+.profile-address-form { border: 1px solid var(--sm-line); border-radius: 12px; padding: 14px; margin: 8px 0; }
+.saved-addresses { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.saved-addresses button { border: 1px solid var(--sm-line); background: #fff; border-radius: 999px; padding: 6px 12px; font-size: .88rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.saved-addresses button.active { border-color: var(--brand); color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, #fff); }
+
+/* Perfil do cliente: pedidos */
+.profile-section { font-size: 1.05rem; font-weight: 800; margin: 22px 0 10px; }
+.profile-orders { display: grid; gap: 8px; }
+.profile-order { display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--sm-line); border-radius: 14px; padding: 12px 14px; color: var(--sm-ink); text-decoration: none; }
+.profile-order:hover { border-color: var(--brand); }
+.profile-order.live { border-left: 4px solid var(--brand); }
+.profile-order .wallet-logo { flex-shrink: 0; }
+.profile-status { display: inline-block; font-size: .75rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #F3F4F6; color: #374151; white-space: nowrap; }
+.profile-status.st-Sent { background: #FEF3C7; color: #92400E; }
+.profile-status.st-Confirmed { background: #DBEAFE; color: #1E40AF; }
+.profile-status.st-Ready { background: #E0E7FF; color: #3730A3; }
+.profile-status.st-Completed { background: #DCFCE7; color: #166534; }
+.profile-status.st-Canceled { background: #FEE2E2; color: #991B1B; }
+.profile-order .small.fw-semibold { color: var(--brand); }
+
+/* Avisos no celular */
+.push-on { display: flex; align-items: center; gap: 10px; background: #ECFDF5; color: #065F46; border-radius: 12px; padding: 10px 12px; }

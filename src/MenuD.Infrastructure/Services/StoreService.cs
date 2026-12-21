@@ -145,6 +145,7 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         to.MinimumOrder = from.MinimumOrder;
         to.PaymentMethods = from.PaymentMethods;
         to.PixKey = from.PixKey?.Trim();
+        to.ShowPixKey = from.ShowPixKey && !string.IsNullOrWhiteSpace(to.PixKey);
 
         EfSync.SyncChildren(db, to.OpeningPeriods, from.OpeningPeriods, p => p.Id, (target, source) =>
         {

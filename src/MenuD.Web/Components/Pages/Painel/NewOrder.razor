@@ -218,7 +218,7 @@
                         }
                         @if (fulfillment != FulfillmentType.DineIn)
                         {
-                            <input class="form-control" placeholder="@(fulfillment == FulfillmentType.Delivery ? "Telefone com DDD" : "Telefone (opcional, para avisar no WhatsApp)")" inputmode="tel" @bind="phone" @bind:after="OnPhoneChanged" />
+                            <input class="form-control" placeholder="@(fulfillment == FulfillmentType.Delivery ? "Telefone com DDD" : "Telefone (opcional, para avisar no WhatsApp)")" data-phone inputmode="tel" @bind="phone" @bind:after="OnPhoneChanged" />
                         }
                         @if (fulfillment == FulfillmentType.Delivery)
                         {

@@ -1,0 +1,171 @@
+@* Aviso de pedido no celular: liga neste aparelho, mostra quais aparelhos recebem e manda um teste. *@
+@inject PushService Push
+@inject IJSRuntime JS
+
+<div class="sheet-backdrop" @onclick="OnClose"></div>
+<div class="sheet" role="dialog" aria-modal="true" aria-label="Avisos no celular">
+    <button class="sheet-close" @onclick="OnClose" aria-label="Fechar"><Icon Name="x" /></button>
+    <div class="sheet-body">
+        <h3 class="sheet-title">Avisos no celular</h3>
+        <p class="sheet-desc">Cada pedido novo do cardápio aparece como notificação, mesmo com o painel fechado. Tocando nela, abre os pedidos.</p>
+
+        @if (message is not null) { <div class="alert @(messageOk ? "alert-success" : "alert-warning") py-2">@message</div> }
+
+        @if (status is null)
+        {
+            <p class="text-muted">Carregando...</p>
+        }
+        else if (status.NeedsHomeScreen)
+        {
+            <div class="section-card mb-3">
+                <strong>No iPhone, primeiro coloque o painel na Tela de Início</strong>
+                <ol class="printer-steps">
+                    <li>No Safari, toque em <strong>Compartilhar</strong> (o quadrado com a seta para cima).</li>
+                    <li>Escolha <strong>Adicionar à Tela de Início</strong> e confirme.</li>
+                    <li>Abra o <strong>Menu-D pelo ícone</strong> que apareceu, entre no painel e volte aqui para ligar os avisos.</li>
+                </ol>
+            </div>
+        }
+        else if (!status.Supported)
+        {
+            <div class="alert alert-warning">Este navegador não recebe avisos. No celular Android, use o <strong>Google Chrome</strong>; no computador, Chrome ou Edge.</div>
+        }
+        else if (status.Permission == "denied")
+        {
+            <div class="alert alert-warning">
+                Os avisos estão <strong>bloqueados</strong> neste navegador. Toque no cadeado ao lado do endereço do site,
+                libere as <strong>notificações</strong> e tente de novo.
+            </div>
+            <button class="btn btn-primary" disabled="@busy" @onclick="Enable">Tentar de novo</button>
+        }
+        else if (ThisDeviceOn)
+        {
+            <div class="push-on mb-3"><Icon Name="bell" Size="18" /> <span><strong>Ligado neste aparelho.</strong> Os pedidos novos vão chegar aqui.</span></div>
+            <div class="d-flex gap-2 flex-wrap">
+                <button class="btn btn-primary" disabled="@busy" @onclick="SendTest">Enviar um aviso de teste</button>
+                <button class="btn btn-light" disabled="@busy" @onclick="Disable">Desligar neste aparelho</button>
+            </div>
+        }
+        else
+        {
+            <p class="mb-2">Ligue no aparelho que fica com você (de preferência o celular). O navegador vai pedir permissão: toque em <strong>Permitir</strong>.</p>
+            <button class="btn btn-primary" disabled="@busy" @onclick="Enable"><Icon Name="bell" Size="16" /> Ligar avisos neste aparelho</button>
+        }
+
+        @if (devices.Count > 0)
+        {
+            <h4 class="profile-title mt-4">Aparelhos que recebem</h4>
+            @foreach (var d in devices)
+            {
+                <div class="profile-address">
+                    <Icon Name="bell" Size="16" />
+                    <div class="flex-grow-1">
+                        <div class="fw-semibold">@d.Device @(d.Endpoint == status?.Endpoint ? "(este)" : "")</div>
+                        <div class="small text-muted">Ligado em @Billing.BrazilTime(d.CreatedAt).ToString("dd/MM/yyyy")</div>
+                    </div>
+                    <button class="btn btn-sm btn-ghost-danger" disabled="@busy" @onclick="() => Remove(d)" aria-label="Desligar @d.Device"><Icon Name="trash" Size="15" /></button>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid StoreId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private PushStatus? status;
+    private List<PushSubscription> devices = [];
+    private bool busy;
+    private string? message;
+    private bool messageOk;
+
+    private bool ThisDeviceOn => status?.Endpoint is { } e && status.Permission == "granted" && devices.Any(d => d.Endpoint == e);
+
+    public sealed class PushStatus
+    {
+        public bool Supported { get; set; }
+        public bool NeedsHomeScreen { get; set; }
+        public string Permission { get; set; } = "default";
+        public string? Endpoint { get; set; }
+        public string? Device { get; set; }
+    }
+
+    private sealed class PushSubscribeResult
+    {
+        public string? Endpoint { get; set; }
+        public string? P256dh { get; set; }
+        public string? Auth { get; set; }
+        public string? Device { get; set; }
+        public string? Error { get; set; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Reload();
+        StateHasChanged();
+    }
+
+    private async Task Reload()
+    {
+        status = await JS.TryInvokeAsync<PushStatus>("menuD.pushStatus") ?? new PushStatus();
+        devices = await Push.ListAsync(StoreId);
+    }
+
+    private async Task Enable()
+    {
+        busy = true;
+        message = null;
+        var key = await Push.GetPublicKeyAsync();
+        var r = await JS.TryInvokeAsync<PushSubscribeResult>("menuD.pushSubscribe", key);
+        if (r is null || r.Error is not null || r.Endpoint is null)
+        {
+            (message, messageOk) = (r?.Error switch
+            {
+                "bloqueado" => "Os avisos foram bloqueados. Libere as notificações nas configurações do site e tente de novo.",
+                "sem-permissao" => "Para receber os avisos, toque em Permitir quando o navegador perguntar.",
+                _ => "Não deu para ligar os avisos neste aparelho. Atualize a página e tente de novo.",
+            }, false);
+        }
+        else
+        {
+            var saved = await Push.SubscribeAsync(StoreId, r.Endpoint, r.P256dh, r.Auth, r.Device);
+            (message, messageOk) = saved.Succeeded
+                ? ("Avisos ligados! Envie um teste para conferir.", true)
+                : (string.Join(" ", saved.Errors), false);
+        }
+        await Reload();
+        busy = false;
+    }
+
+    private async Task Disable()
+    {
+        busy = true;
+        var endpoint = await JS.TryInvokeAsync<string?>("menuD.pushUnsubscribe") ?? status?.Endpoint;
+        await Push.UnsubscribeAsync(StoreId, endpoint);
+        (message, messageOk) = ("Avisos desligados neste aparelho.", true);
+        await Reload();
+        busy = false;
+    }
+
+    private async Task Remove(PushSubscription d)
+    {
+        busy = true;
+        if (d.Endpoint == status?.Endpoint) await JS.TryInvokeAsync<string?>("menuD.pushUnsubscribe");
+        await Push.RemoveAsync(StoreId, d.Id);
+        await Reload();
+        busy = false;
+    }
+
+    private async Task SendTest()
+    {
+        busy = true;
+        var sent = await Push.SendToStoreAsync(StoreId, new PushMessage("Teste de aviso · Menu-D", "Tudo certo! Os pedidos novos vão aparecer assim.", "/painel/pedidos", "menud-test"));
+        (message, messageOk) = sent > 0
+            ? ($"Aviso enviado para {sent} {(sent == 1 ? "aparelho" : "aparelhos")}. Se não apareceu, confira se as notificações do navegador estão ligadas no aparelho.", true)
+            : ("Nenhum aparelho aceitou o aviso. Desligue e ligue de novo neste aparelho.", false);
+        await Reload();
+        busy = false;
+    }
+}

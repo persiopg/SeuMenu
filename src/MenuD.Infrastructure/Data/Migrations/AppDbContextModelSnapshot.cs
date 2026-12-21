@@ -17,7 +17,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221012706_CidadeDaLoja";
+    public override string LastMigrationId => "20261221232116_AvisoNoCelular";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -172,6 +172,10 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(120)
                     .HasColumnType("character varying(120)");
 
+                b.Property<string>("Phone")
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
                 b.HasKey("Id");
 
                 b.HasIndex("Code")
@@ -181,6 +185,30 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Customers");
+            });
+
+        modelBuilder.Entity("MenuD.Domain.CustomerAddress", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("CustomerId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Label")
+                    .IsRequired()
+                    .HasMaxLength(30)
+                    .HasColumnType("character varying(30)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("CustomerId");
+
+                b.ToTable("CustomerAddresses");
             });
 
         modelBuilder.Entity("MenuD.Domain.DeliveryZone", b =>
@@ -473,6 +501,14 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(20)
                     .HasColumnType("character varying(20)");
 
+                b.Property<string>("VapidPrivateKey")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<string>("VapidPublicKey")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
                 b.HasKey("Id");
 
                 b.ToTable("PlatformSettings");
@@ -606,6 +642,48 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("ProductSizes");
             });
 
+        modelBuilder.Entity("MenuD.Domain.PushSubscription", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Auth")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Device")
+                    .IsRequired()
+                    .HasMaxLength(60)
+                    .HasColumnType("character varying(60)");
+
+                b.Property<string>("Endpoint")
+                    .IsRequired()
+                    .HasMaxLength(1000)
+                    .HasColumnType("character varying(1000)");
+
+                b.Property<string>("P256dh")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)");
+
+                b.Property<Guid>("StoreId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Endpoint")
+                    .IsUnique();
+
+                b.HasIndex("StoreId");
+
+                b.ToTable("PushSubscriptions");
+            });
+
         modelBuilder.Entity("MenuD.Domain.Store", b =>
             {
                 b.Property<Guid>("Id")
@@ -713,6 +791,9 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasMaxLength(9)
                     .HasColumnType("character varying(9)");
+
+                b.Property<bool>("ShowPixKey")
+                    .HasColumnType("boolean");
 
                 b.Property<string>("Slug")
                     .IsRequired()
@@ -1044,6 +1125,58 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .IsRequired();
             });
 
+        modelBuilder.Entity("MenuD.Domain.CustomerAddress", b =>
+            {
+                b.HasOne("MenuD.Domain.Customer", null)
+                    .WithMany()
+                    .HasForeignKey("CustomerId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.OwnsOne("MenuD.Domain.DeliveryAddress", "Address", b1 =>
+                    {
+                        b1.Property<Guid>("CustomerAddressId")
+                            .HasColumnType("uuid");
+
+                        b1.Property<string>("Complement")
+                            .HasMaxLength(100)
+                            .HasColumnType("character varying(100)");
+
+                        b1.Property<string>("Neighborhood")
+                            .IsRequired()
+                            .HasMaxLength(100)
+                            .HasColumnType("character varying(100)");
+
+                        b1.Property<string>("Number")
+                            .IsRequired()
+                            .HasMaxLength(20)
+                            .HasColumnType("character varying(20)");
+
+                        b1.Property<string>("Reference")
+                            .HasMaxLength(200)
+                            .HasColumnType("character varying(200)");
+
+                        b1.Property<string>("Street")
+                            .IsRequired()
+                            .HasMaxLength(200)
+                            .HasColumnType("character varying(200)");
+
+                        b1.Property<string>("ZipCode")
+                            .HasMaxLength(9)
+                            .HasColumnType("character varying(9)");
+
+                        b1.HasKey("CustomerAddressId");
+
+                        b1.ToTable("CustomerAddresses");
+
+                        b1.WithOwner()
+                            .HasForeignKey("CustomerAddressId");
+                    });
+
+                b.Navigation("Address")
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("MenuD.Domain.DeliveryZone", b =>
             {
                 b.HasOne("MenuD.Domain.Store", null)
@@ -1191,6 +1324,15 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("MenuD.Domain.Product", null)
                     .WithMany("Sizes")
                     .HasForeignKey("ProductId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("MenuD.Domain.PushSubscription", b =>
+            {
+                b.HasOne("MenuD.Domain.Store", null)
+                    .WithMany()
+                    .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });

@@ -80,7 +80,7 @@ public class LoyaltyTests
 
         Assert.Equal(first.Id, again.Id);
         Assert.Equal(first.Code, again.Code);
-        Assert.Equal("Ana S. Souza", again.Name);
+        Assert.Equal("Ana Souza", again.Name); // o nome do Google só vale na criação; depois o cliente corrige em "Meus dados"
         Assert.Matches("^[1-9][0-9]{5}$", first.Code);
         Assert.NotEqual(first.Code, other.Code);
         Assert.Equal("bia", other.Name);
@@ -177,6 +177,115 @@ public class LoyaltyTests
 
         clock.Now = clock.Now.AddDays(31);
         Assert.Equal(0, await Stamps(ana));
+    }
+
+    // ---------- Meus dados ----------
+
+    private static DeliveryAddress Addr(string street = "Rua A") => new() { Street = street, Number = "10", Neighborhood = "Centro" };
+
+    [Fact]
+    public async Task Contact_is_validated_and_survives_next_google_login()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+
+        Assert.False((await loyalty.SaveContactAsync(ana.Id, " ", "119")).Succeeded);
+        Assert.True((await loyalty.SaveContactAsync(ana.Id, "Ana Paula", "(11) 98888-7777")).Succeeded);
+        await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana do Google");
+
+        var profile = await loyalty.GetProfileAsync(ana.Id);
+        Assert.Equal("Ana Paula", profile!.Name);
+        Assert.Equal("(11) 98888-7777", profile.Phone);
+    }
+
+    [Fact]
+    public async Task Addresses_are_limited_validated_and_only_the_owner_changes_them()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        var bia = await loyalty.SignInWithGoogleAsync("g-2", "bia@x.com", "Bia");
+
+        Assert.False((await loyalty.SaveAddressAsync(ana.Id, null, "Casa", new DeliveryAddress())).Succeeded);
+        Assert.False((await loyalty.SaveAddressAsync(ana.Id, null, " ", Addr())).Succeeded);
+        var home = (await loyalty.SaveAddressAsync(ana.Id, null, "Casa", Addr())).Value!;
+        for (var i = 1; i < CustomerAddress.MaxPerCustomer; i++)
+            Assert.True((await loyalty.SaveAddressAsync(ana.Id, null, $"End {i}", Addr())).Succeeded);
+        Assert.False((await loyalty.SaveAddressAsync(ana.Id, null, "Mais um", Addr())).Succeeded);
+
+        // Outra pessoa não edita nem apaga.
+        Assert.False((await loyalty.SaveAddressAsync(bia.Id, home.Id, "Minha", Addr("Rua B"))).Succeeded);
+        await loyalty.DeleteAddressAsync(bia.Id, home.Id);
+        Assert.Equal(CustomerAddress.MaxPerCustomer, (await loyalty.GetProfileAsync(ana.Id))!.Addresses.Count);
+
+        Assert.True((await loyalty.SaveAddressAsync(ana.Id, home.Id, "Casa nova", Addr("Rua C"))).Succeeded);
+        await loyalty.DeleteAddressAsync(ana.Id, home.Id);
+        var left = (await loyalty.GetProfileAsync(ana.Id))!.Addresses;
+        Assert.Equal(CustomerAddress.MaxPerCustomer - 1, left.Count);
+        Assert.DoesNotContain(left, a => a.Id == home.Id);
+    }
+
+    [Fact]
+    public async Task First_order_fills_phone_and_address_but_never_replaces_saved_ones()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        await using (var db = factory.CreateDbContext())
+        {
+            var s = await db.Stores.FirstAsync(x => x.Id == store.Id);
+            s.AcceptsDelivery = true;
+            s.DeliveryFee = 5m;
+            await db.SaveChangesAsync();
+        }
+        PlaceOrderRequest Delivery(string phone, string street) => new()
+        {
+            CustomerName = "Ana", CustomerPhone = phone, Fulfillment = FulfillmentType.Delivery, Address = Addr(street),
+            PaymentMethod = PaymentMethods.Pix, CustomerId = ana.Id, Items = [new CartLine { ProductId = burger.Id }],
+        };
+
+        var first = await orders.PlaceOrderAsync("loja", Delivery("11911111111", "Rua Um"));
+        Assert.True(first.Succeeded, string.Join("; ", first.Errors));
+        Assert.True((await orders.PlaceOrderAsync("loja", Delivery("11922222222", "Rua Dois"))).Succeeded);
+
+        var profile = (await loyalty.GetProfileAsync(ana.Id))!;
+        Assert.Equal("(11) 91111-1111", profile.Phone);
+        Assert.Equal("Rua Um", Assert.Single(profile.Addresses).Address.Street);
+    }
+
+    [Fact]
+    public async Task Profile_lists_only_my_orders_newest_first_with_the_store()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        var bia = await loyalty.SignInWithGoogleAsync("g-2", "bia@x.com", "Bia");
+        PlaceOrderRequest Mine(Guid who) => new()
+        {
+            CustomerName = "X", CustomerPhone = "11988887777", Fulfillment = FulfillmentType.Pickup,
+            PaymentMethod = PaymentMethods.Pix, CustomerId = who, Items = [new CartLine { ProductId = burger.Id, Quantity = 2 }],
+        };
+        var first = (await orders.PlaceOrderAsync("loja", Mine(ana.Id))).Value!.Order;
+        clock.Now = clock.Now.AddMinutes(5);
+        var second = (await orders.PlaceOrderAsync("loja", Mine(ana.Id))).Value!.Order;
+        await orders.PlaceOrderAsync("loja", Mine(bia.Id));
+        await Complete(first);
+
+        var list = await loyalty.GetOrdersAsync(ana.Id);
+
+        Assert.Equal([second.Id, first.Id], list.Select(o => o.Id));
+        Assert.True(list[0].InProgress);
+        Assert.False(list[1].InProgress);
+        Assert.Equal("Loja", list[0].StoreName);
+        Assert.Equal("loja", list[0].StoreSlug);
+        Assert.Equal(2, list[0].Items);
+    }
+
+    [Fact]
+    public async Task Deleting_the_account_erases_saved_data_and_unlinks_orders()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        await loyalty.SaveContactAsync(ana.Id, "Ana", "11988887777");
+        await loyalty.SaveAddressAsync(ana.Id, null, "Casa", Addr());
+
+        await loyalty.DeleteCustomerAsync(ana.Id);
+
+        Assert.Null(await loyalty.GetProfileAsync(ana.Id));
+        await using var db = factory.CreateDbContext();
+        Assert.False(await db.CustomerAddresses.AnyAsync(a => a.CustomerId == ana.Id));
     }
 
     [Fact]

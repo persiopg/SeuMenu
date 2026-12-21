@@ -1,16 +1,16 @@
-@page "/carteirinha"
+@page "/perfil"
 @inject LoyaltyService Loyalty
 @inject IConfiguration Config
 @inject IWebHostEnvironment Env
 
-<PageTitle>Minha carteirinha - Menu-D</PageTitle>
+<PageTitle>Meu perfil - Menu-D</PageTitle>
 
 <div class="wallet-page">
     <header class="wallet-top">
         <Brand />
         @if (customer is not null)
         {
-            <form method="post" action="/carteirinha/sair" class="ms-auto">
+            <form method="post" action="/perfil/sair" class="ms-auto">
                 <AntiforgeryToken />
                 <button class="btn btn-sm btn-light"><Icon Name="logout" Size="15" /> Sair</button>
             </form>
@@ -31,20 +31,20 @@
         }
         @if (Excluida == 1)
         {
-            <div class="alert alert-success">Sua conta e seus selos foram excluídos.</div>
+            <div class="alert alert-success">Sua conta, seus selos e seus dados foram excluídos.</div>
         }
 
         @if (customer is null)
         {
             <section class="wallet-hero">
-                <div class="wallet-hero-icon"><Icon Name="gift" Size="30" /></div>
-                <h1>Sua carteirinha de fidelidade</h1>
-                <p>Junte selos nos seus pedidos e ganhe prêmios nas lojas que você gosta. Confira seus selos quando quiser.</p>
+                <div class="wallet-hero-icon"><Icon Name="user" Size="30" /></div>
+                <h1>Seu perfil</h1>
+                <p>Acompanhe seus pedidos, junte selos na carteirinha de fidelidade das lojas que você gosta e peça mais rápido com seus dados salvos.</p>
 
                 @if (highlight is not null)
                 {
                     <div class="wallet-program" style="--brand:@highlight.Color">
-                        @StoreBadge(highlight)
+                        @StoreBadge(highlight.StoreName, highlight.LogoPath)
                         <div>
                             <div class="fw-bold">@highlight.StoreName</div>
                             <div class="small text-muted">A cada @highlight.Required pedidos, ganhe <strong>@highlight.Reward</strong></div>
@@ -72,8 +72,33 @@
         }
         else
         {
-            <h1 class="wallet-hello">Olá, @customer.FirstName!</h1>
+            <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+                <h1 class="wallet-hello mb-0">Olá, @customer.FirstName!</h1>
+                <a class="btn btn-sm btn-light ms-auto" href="/perfil/dados"><Icon Name="user" Size="15" /> Meus dados</a>
+            </div>
 
+            @if (orders.Count > 0)
+            {
+                <h2 class="profile-section">Seus pedidos</h2>
+                <div class="profile-orders">
+                    @foreach (var o in orders)
+                    {
+                        <a class="profile-order @(o.InProgress ? "live" : "")" href="/@o.StoreSlug/pedido/@o.Id.ToString("N")" style="--brand:@o.Color">
+                            @StoreBadge(o.StoreName, o.LogoPath)
+                            <div class="flex-grow-1" style="min-width:0">
+                                <div class="fw-semibold text-truncate">@o.StoreName</div>
+                                <div class="small text-muted">#@o.Number · @Billing.BrazilTime(o.CreatedAt).ToString("dd/MM HH:mm") · @o.Items @(o.Items == 1 ? "item" : "itens") · @Formatting.Money(o.Total)</div>
+                            </div>
+                            <div class="text-end">
+                                <span class="profile-status st-@o.Status">@OrderFlow.CustomerLabel(o.Status, o.Fulfillment)</span>
+                                @if (o.InProgress) { <div class="small fw-semibold mt-1">Acompanhar <Icon Name="chevron-right" Size="13" /></div> }
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+
+            <h2 class="profile-section">Carteirinha de fidelidade</h2>
             <section class="wallet-code">
                 <div>
                     <div class="wallet-code-label">Seu código</div>
@@ -96,7 +121,7 @@
                 {
                     <article class="wallet-card @(c.RewardAvailable ? "ready" : "") @(c.ProgramActive ? "" : "ended")" style="--brand:@c.Color">
                         <div class="wallet-card-head">
-                            @StoreBadge(c)
+                            @StoreBadge(c.StoreName, c.LogoPath)
                             <div class="min-w-0" style="min-width:0">
                                 <div class="wallet-card-store">@c.StoreName</div>
                                 <div class="wallet-card-rule">@(c.ProgramActive ? $"A cada {c.Required} pedidos, ganhe {c.Reward}" : "Programa encerrado")</div>
@@ -161,12 +186,12 @@
 
             <section class="wallet-account">
                 <a href="/privacidade">Política de Privacidade</a>
-                <details>
+                <details id="excluir">
                     <summary>Excluir minha conta</summary>
-                    <p class="small text-muted mt-2 mb-2">Isso apaga sua conta e todos os seus selos, em todas as lojas. Não dá para desfazer.</p>
-                    <form method="post" action="/carteirinha/excluir">
+                    <p class="small text-muted mt-2 mb-2">Isso apaga sua conta, todos os seus selos (em todas as lojas) e seus dados salvos: nome, telefone e endereços. Não dá para desfazer.</p>
+                    <form method="post" action="/perfil/excluir">
                         <AntiforgeryToken />
-                        <button class="btn btn-sm btn-ghost-danger">Excluir minha conta e meus selos</button>
+                        <button class="btn btn-sm btn-ghost-danger">Excluir minha conta e meus dados</button>
                     </form>
                 </details>
             </section>
@@ -185,11 +210,12 @@
 
     private Customer? customer;
     private List<WalletCard> cards = [];
+    private List<ProfileOrder> orders = [];
     private WalletCard? highlight;
 
     private bool GoogleReady => CustomerAuth.GoogleConfigured(Config);
-    private string LoginUrl => "/carteirinha/entrar?voltar=" + Uri.EscapeDataString(
-        string.IsNullOrEmpty(Loja) ? "/carteirinha" : $"/carteirinha?loja={Loja}");
+    private string LoginUrl => $"{CustomerAuth.ProfilePath}/entrar?voltar=" + Uri.EscapeDataString(
+        string.IsNullOrEmpty(Loja) ? CustomerAuth.ProfilePath : $"{CustomerAuth.ProfilePath}?loja={Loja}");
 
     protected override async Task OnInitializedAsync()
     {
@@ -200,6 +226,7 @@
         if (customer is not null)
         {
             cards = await Loyalty.GetWalletAsync(customer.Id, Loja);
+            orders = await Loyalty.GetOrdersAsync(customer.Id, take: 10);
         }
         else if (!string.IsNullOrWhiteSpace(Loja))
         {
@@ -208,9 +235,9 @@
         }
     }
 
-    private static RenderFragment StoreBadge(WalletCard c) =>
+    private static RenderFragment StoreBadge(string name, string? logo) =>
         @<span class="wallet-logo">
-            @if (!string.IsNullOrEmpty(c.LogoPath)) { <img src="@c.LogoPath" alt="" /> }
-            else { @c.StoreName[..1].ToUpperInvariant() }
+            @if (!string.IsNullOrEmpty(logo)) { <img src="@logo" alt="" /> }
+            else { @name[..1].ToUpperInvariant() }
         </span>;
 }

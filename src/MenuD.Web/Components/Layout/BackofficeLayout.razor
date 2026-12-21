@@ -1,5 +1,12 @@
 @inherits LayoutComponentBase
 
+@* Painel como "app" no celular (Tela de Início): necessário para o aviso de pedido no iPhone. *@
+<HeadContent>
+    <link rel="manifest" href="/painel.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Pedidos" />
+</HeadContent>
+
 <div class="bo-shell">
     <AuthorizeView>
         <Authorized>

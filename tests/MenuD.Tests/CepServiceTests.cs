@@ -78,6 +78,18 @@ public class CepServiceTests
         Assert.Equal(CepStatus.Unavailable, (await cep.LookupAsync("14000000")).Status);
         down = false;
         Assert.Equal(CepStatus.Found, (await cep.LookupAsync("14000000")).Status);
+        Assert.Equal(3, fake.Calls); // duas tentativas na falha + uma depois que voltou
+    }
+
+    [Fact]
+    public async Task One_hiccup_is_retried_without_bothering_the_customer()
+    {
+        var calls = 0;
+        var (cep, fake) = Create(_ => ++calls == 1
+            ? throw new HttpRequestException("engasgou")
+            : Json("""{"logradouro":"Rua A","bairro":"Centro","localidade":"X","uf":"SP"}"""));
+
+        Assert.Equal(CepStatus.Found, (await cep.LookupAsync("14000000")).Status);
         Assert.Equal(2, fake.Calls);
     }
 

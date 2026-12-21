@@ -17,6 +17,10 @@ builder.Services.AddHostedService<BillingReminderWorker>();
 // Consulta de CEP (ViaCEP) para preencher o endereço de entrega.
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<MenuD.Infrastructure.Services.CepService>(c => c.BaseAddress = new Uri(MenuD.Infrastructure.Services.CepService.BaseUrl));
+// Aviso de pedido novo no celular da loja (Web Push): fila + envio em segundo plano.
+builder.Services.AddSingleton<MenuD.Infrastructure.Services.PushQueue>();
+builder.Services.AddHttpClient<MenuD.Infrastructure.Services.PushService>();
+builder.Services.AddHostedService<PushWorker>();
 
 // Chaves que protegem os cookies de login. No servidor ficam em disco permanente; sem isso,
 // cada atualização do site desconectaria todo mundo.

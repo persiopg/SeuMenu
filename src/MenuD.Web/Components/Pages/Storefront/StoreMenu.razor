@@ -68,12 +68,12 @@
                         @if (!LoyaltyOn && lostStamps > 0)
                         {
                             @* Programa encerrado: só o atalho; a explicação fica na carteirinha. *@
-                            <a class="sf-chip sf-chip-link" href="/carteirinha" data-enhance-nav="false"><Icon Name="gift" Size="14" />Minha carteirinha<Icon Name="chevron-right" Size="12" /></a>
+                            <a class="sf-chip sf-chip-link" href="/perfil" data-enhance-nav="false"><Icon Name="gift" Size="14" />Minha carteirinha<Icon Name="chevron-right" Size="12" /></a>
                         }
                     </div>
                     @if (LoyaltyOn)
                     {
-                        <a class="sf-loyalty" href="/carteirinha?loja=@store.Slug" data-enhance-nav="false">
+                        <a class="sf-loyalty" href="/perfil?loja=@store.Slug" data-enhance-nav="false">
                             <Icon Name="gift" Size="16" />
                             <span>
                                 @if (loyaltyCard is null)
@@ -298,7 +298,7 @@
                         }
                         <div>
                             <label class="field-label">Telefone / WhatsApp @(dineIn ? "(opcional)" : "")</label>
-                            <input class="form-control" @bind="customer.Phone" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" />
+                            <input class="form-control" @bind="customer.Phone" data-phone inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" />
                         </div>
                     </div>
 
@@ -322,6 +322,18 @@
 
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
+                            @if (savedAddresses.Count > 0)
+                            {
+                                <div class="saved-addresses" role="group" aria-label="Seus endereços salvos">
+                                    @foreach (var s in savedAddresses)
+                                    {
+                                        <button type="button" class="@(IsCurrentAddress(s.Address) ? "active" : "")" @onclick="() => UseAddress(s.Address)">
+                                            <Icon Name="@(s.Label.Equals("Trabalho", StringComparison.OrdinalIgnoreCase) ? "store" : "home")" Size="14" /> @s.Label
+                                        </button>
+                                    }
+                                    <a href="/perfil/dados" target="_blank" rel="noopener" class="small">Editar</a>
+                                </div>
+                            }
                             <AddressFields Address="customer.Address" ShowReference="true" Zones="store.DeliveryZones" Changed="StateHasChanged" />
                         }
                         else if (!string.IsNullOrEmpty(store.Address))
@@ -345,7 +357,7 @@
                                 <MoneyInput aria-label="Troco para quanto?" @bind-Value="changeFor" />
                             </div>
                         }
-                        @if (payment == PaymentMethods.Pix && !string.IsNullOrEmpty(store.PixKey))
+                        @if (payment == PaymentMethods.Pix && store.ShowPixKey && !string.IsNullOrEmpty(store.PixKey))
                         {
                             <div class="info-box mt-2">Chave Pix: <strong>@store.PixKey</strong></div>
                         }
@@ -438,14 +450,10 @@
                 {
                     <div class="text-center py-5">
                         <div class="done-icon"><Icon Name="check" Size="34" /></div>
-                        <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number gerado!</h3>
-                        <p class="text-muted">@(dineIn ? "Envie a mensagem no WhatsApp para a cozinha receber. Depois é só aguardar na mesa." : "Agora é só enviar a mensagem no WhatsApp da loja para confirmar.")</p>
+                        <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number enviado!</h3>
+                        <p class="text-muted">@(dineIn ? "A cozinha já recebeu. É só aguardar na mesa." : "A loja já recebeu seu pedido e vai confirmar em instantes.")</p>
                         <div class="d-flex flex-column align-items-center gap-2">
-                            <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@whatsAppUrl"><Icon Name="whatsapp" /> Abrir WhatsApp</a>
-                            @if (!dineIn)
-                            {
-                                <a class="btn btn-link link-brand fw-semibold text-decoration-none" href="@TrackUrl(placed.Order.Id)"><Icon Name="receipt" Size="16" /> Acompanhar o pedido</a>
-                            }
+                            <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@TrackUrl(placed.Order.Id)"><Icon Name="receipt" /> Acompanhar o pedido</a>
                         </div>
                         @if (placed.Order.RewardRedeemed is not null)
                         {
@@ -453,7 +461,7 @@
                         }
                         else if (placed.Order.CustomerId is not null && placed.Order.Subtotal >= store!.LoyaltyMinOrder)
                         {
-                            <div class="loyalty-note mx-auto mt-4"><Icon Name="gift" Size="16" /> Quando a loja concluir o pedido, você ganha 1 selo na <a href="/carteirinha" data-enhance-nav="false">carteirinha</a>.</div>
+                            <div class="loyalty-note mx-auto mt-4"><Icon Name="gift" Size="16" /> Quando a loja concluir o pedido, você ganha 1 selo na <a href="/perfil" data-enhance-nav="false">carteirinha</a>.</div>
                         }
                     </div>
                 }
@@ -472,7 +480,7 @@
             {
                 <div class="sheet-footer">
                     <button class="btn-brand w-100 justify-content-center" disabled="@sending" @onclick="PlaceOrder">
-                        <Icon Name="whatsapp" /> @(sending ? "Enviando..." : "Enviar pedido pelo WhatsApp")
+                        <Icon Name="check" /> @(sending ? "Enviando..." : "Fazer pedido")
                     </button>
                 </div>
             }
@@ -493,7 +501,7 @@
     private bool LoyaltyOn => store is { LoyaltyReward.Length: > 0 } && store.LoyaltyActiveAt(DateTimeOffset.UtcNow);
     /// <summary>Selos do cliente numa loja que encerrou o programa.</summary>
     private int lostStamps;
-    private string LoginUrl => "/carteirinha/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath + "?finalizar=1");
+    private string LoginUrl => "/perfil/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath + "?finalizar=1");
     /// <summary>1 = veio do login no meio do pedido: abre a finalização com a sacola salva.</summary>
     [SupplyParameterFromQuery] public int? Finalizar { get; set; }
     private string CheckoutDraftKey => $"menud:checkout:{store!.Slug}";
@@ -561,7 +569,6 @@
     private bool checkingCoupon;
     /// <summary>Pedido recente feito neste navegador (atalho para acompanhar).</summary>
     private SavedOrder? lastOrder;
-    private string? whatsAppUrl;
 
     private decimal Subtotal => cart.Sum(i => i.LineTotal);
     /// <summary>Taxa de entrega para o bairro digitado. Null = bairro não atendido.</summary>
@@ -654,22 +661,33 @@
     /// </summary>
     private async Task FillFromLastOrder()
     {
+        savedAddresses = [];
         if (loyaltyCard is null || dineIn) return;
+        // Primeiro o que o cliente cadastrou em "Meus dados"; o que faltar vem do último pedido.
+        var profile = await Loyalty.GetProfileAsync(loyaltyCard.CustomerId);
         var last = await OrderSvc.LastDetailsAsync(loyaltyCard.CustomerId, store!.Id);
-        if (last is null) return;
-        if (string.IsNullOrWhiteSpace(customer.Name)) customer.Name = last.Name;
-        if (string.IsNullOrWhiteSpace(customer.Phone)) customer.Phone = last.Phone;
-        var a = customer.Address;
-        if (last.Address is { } saved && string.IsNullOrWhiteSpace(a.Street) && string.IsNullOrWhiteSpace(a.Neighborhood))
-        {
-            a.Street = saved.Street;
-            a.Number = saved.Number;
-            a.Complement = saved.Complement;
-            a.Neighborhood = saved.Neighborhood;
-            a.Reference = saved.Reference;
-            a.ZipCode = saved.ZipCode;
-        }
+        savedAddresses = profile?.Addresses ?? [];
+        if (string.IsNullOrWhiteSpace(customer.Name)) customer.Name = profile?.Name ?? last?.Name ?? "";
+        if (string.IsNullOrWhiteSpace(customer.Phone)) customer.Phone = profile?.Phone ?? last?.Phone ?? "";
+        if (string.IsNullOrWhiteSpace(customer.Address.Street) && string.IsNullOrWhiteSpace(customer.Address.Neighborhood)
+            && (savedAddresses.FirstOrDefault()?.Address ?? last?.Address) is { } saved)
+            UseAddress(saved);
     }
+
+    /// <summary>Endereços salvos em "Meus dados" (botões acima do endereço na finalização).</summary>
+    private IReadOnlyList<CustomerAddress> savedAddresses = [];
+
+    // Objeto novo (e não só os campos): o campo de endereço recomeça sem o resultado da busca de CEP anterior.
+    private void UseAddress(DeliveryAddress saved) => customer.Address = new DeliveryAddress
+    {
+        Street = saved.Street, Number = saved.Number, Complement = saved.Complement,
+        Neighborhood = saved.Neighborhood, Reference = saved.Reference, ZipCode = saved.ZipCode,
+    };
+
+    private bool IsCurrentAddress(DeliveryAddress saved) =>
+        string.Equals(customer.Address.Street, saved.Street, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(customer.Address.Number, saved.Number, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(customer.Address.Neighborhood, saved.Neighborhood, StringComparison.OrdinalIgnoreCase);
 
     private async Task RestoreCheckoutDraft()
     {
@@ -760,10 +778,8 @@
             return;
         }
 
+        // O pedido já chegou no painel da loja (som, aviso e impressão): não passa mais pelo WhatsApp.
         placed = result.Value!;
-        // Na mesa o cliente está na loja; fora dela, a mensagem leva o link para acompanhar.
-        whatsAppUrl = dineIn ? placed.WhatsAppUrl
-            : WhatsAppMessageBuilder.BuildUrl(store!, placed.Order, Nav.BaseUri.TrimEnd('/') + TrackUrl(placed.Order.Id));
         cart.Clear();
         useReward = false;
         coupon = null;
@@ -777,7 +793,6 @@
             lastOrder = new SavedOrder { Id = placed.Order.Id, Number = placed.Order.Number, CreatedAt = placed.Order.CreatedAt };
             await JS.TryInvokeVoidAsync("localStorage.setItem", LastOrderKey, JsonSerializer.Serialize(lastOrder, Json));
         }
-        await JS.TryInvokeVoidAsync("open", whatsAppUrl, "_self");
     }
 
     private async Task OnCouponKey(KeyboardEventArgs e)

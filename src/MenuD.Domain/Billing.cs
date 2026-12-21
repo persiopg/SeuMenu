@@ -38,6 +38,10 @@ public class PlatformSettings
     /// <summary>Somente dígitos, com DDI.</summary>
     public string? SupportWhatsApp { get; set; }
 
+    /// <summary>Chaves VAPID do aviso de pedido no celular (base64url). Geradas sozinhas no primeiro uso.</summary>
+    public string? VapidPublicKey { get; set; }
+    public string? VapidPrivateKey { get; set; }
+
     public bool HasPix => !string.IsNullOrWhiteSpace(PixKey) && !string.IsNullOrWhiteSpace(PixName) && !string.IsNullOrWhiteSpace(PixCity);
 }
 

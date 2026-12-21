@@ -1,0 +1,14 @@
+{
+  "name": "Menu-D Painel",
+  "short_name": "Pedidos",
+  "description": "Pedidos da sua loja, com aviso no celular.",
+  "start_url": "/painel/pedidos",
+  "scope": "/painel/",
+  "display": "standalone",
+  "background_color": "#F5F6F8",
+  "theme_color": "#111827",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ]
+}

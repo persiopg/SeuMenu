@@ -34,7 +34,7 @@ public static class CustomerAuth
             o.Cookie.SameSite = SameSiteMode.Lax;
             o.ExpireTimeSpan = TimeSpan.FromDays(180);
             o.SlidingExpiration = true;
-            o.LoginPath = "/carteirinha";
+            o.LoginPath = ProfilePath;
         });
 
         if (GoogleConfigured(config))
@@ -61,7 +61,7 @@ public static class CustomerAuth
                     // Em desenvolvimento, mostra o motivo na tela (em produção fica só no log).
                     var detail = ctx.HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment()
                         ? "&motivo=" + Uri.EscapeDataString(ctx.Failure?.Message ?? "desconhecido") : "";
-                    ctx.Response.Redirect("/carteirinha?erro=login" + detail);
+                    ctx.Response.Redirect(ProfilePath + "?erro=login" + detail);
                     ctx.HandleResponse();
                     return Task.CompletedTask;
                 };
@@ -88,40 +88,51 @@ public static class CustomerAuth
         await next();
     });
 
+    /// <summary>Página do cliente: pedidos, carteirinhas e "Meus dados".</summary>
+    public const string ProfilePath = "/perfil";
+
     public static void MapCustomerEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/carteirinha/entrar", async (HttpContext ctx, IConfiguration config, IWebHostEnvironment env,
-            LoyaltyService loyalty, string? voltar) =>
+        // "/carteirinha" foi o primeiro endereço (está nos QR codes já impressos no balcão): continua valendo.
+        foreach (var prefix in new[] { ProfilePath, "/carteirinha" })
         {
-            var returnUrl = SafeReturnUrl(voltar);
-            if (GoogleConfigured(config))
-                return Results.Challenge(new AuthenticationProperties { RedirectUri = returnUrl }, [GoogleDefaults.AuthenticationScheme]);
+            app.MapGet(prefix + "/entrar", async (HttpContext ctx, IConfiguration config, IWebHostEnvironment env,
+                LoyaltyService loyalty, string? voltar) =>
+            {
+                var returnUrl = SafeReturnUrl(voltar);
+                if (GoogleConfigured(config))
+                    return Results.Challenge(new AuthenticationProperties { RedirectUri = returnUrl }, [GoogleDefaults.AuthenticationScheme]);
 
-            // Sem Google configurado: em desenvolvimento entra um cliente de teste, para dar para testar tudo.
-            if (!env.IsDevelopment()) return Results.Redirect("/carteirinha?erro=indisponivel");
-            var test = await loyalty.SignInWithGoogleAsync("dev-cliente-teste", "cliente@teste.local", "Cliente Teste");
-            await ctx.SignInAsync(Scheme, Principal(test.Id, test.FirstName));
-            return Results.Redirect(returnUrl);
-        });
+                // Sem Google configurado: em desenvolvimento entra um cliente de teste, para dar para testar tudo.
+                if (!env.IsDevelopment()) return Results.Redirect(ProfilePath + "?erro=indisponivel");
+                var test = await loyalty.SignInWithGoogleAsync("dev-cliente-teste", "cliente@teste.local", "Cliente Teste");
+                await ctx.SignInAsync(Scheme, Principal(test.Id, test.FirstName));
+                return Results.Redirect(returnUrl);
+            });
 
-        app.MapPost("/carteirinha/sair", async (HttpContext ctx, IAntiforgery antiforgery) =>
-        {
-            if (!await antiforgery.IsRequestValidAsync(ctx)) return Results.BadRequest();
-            await ctx.SignOutAsync(Scheme);
-            return Results.Redirect("/carteirinha");
-        });
+            app.MapPost(prefix + "/sair", async (HttpContext ctx, IAntiforgery antiforgery) =>
+            {
+                if (!await antiforgery.IsRequestValidAsync(ctx)) return Results.BadRequest();
+                await ctx.SignOutAsync(Scheme);
+                return Results.Redirect(ProfilePath);
+            });
 
-        // LGPD: o próprio cliente apaga a conta e os selos.
-        app.MapPost("/carteirinha/excluir", async (HttpContext ctx, IAntiforgery antiforgery, LoyaltyService loyalty) =>
-        {
-            if (!await antiforgery.IsRequestValidAsync(ctx)) return Results.BadRequest();
-            if (ctx.User.GetCustomerId() is { } id) await loyalty.DeleteCustomerAsync(id);
-            await ctx.SignOutAsync(Scheme);
-            return Results.Redirect("/carteirinha?excluida=1");
-        });
+            // LGPD: o próprio cliente apaga a conta, os selos e os dados salvos.
+            app.MapPost(prefix + "/excluir", async (HttpContext ctx, IAntiforgery antiforgery, LoyaltyService loyalty) =>
+            {
+                if (!await antiforgery.IsRequestValidAsync(ctx)) return Results.BadRequest();
+                if (ctx.User.GetCustomerId() is { } id) await loyalty.DeleteCustomerAsync(id);
+                await ctx.SignOutAsync(Scheme);
+                return Results.Redirect(ProfilePath + "?excluida=1");
+            });
+        }
+
+        // Endereços antigos das páginas: leva para o perfil, mantendo o resto do link (ex.: ?loja=zabala do QR code).
+        app.MapGet("/carteirinha", (HttpContext ctx) => Results.Redirect(ProfilePath + ctx.Request.QueryString, permanent: true));
+        app.MapGet("/carteirinha/dados", (HttpContext ctx) => Results.Redirect(ProfilePath + "/dados" + ctx.Request.QueryString, permanent: true));
     }
 
     /// <summary>Só volta para páginas do próprio site (evita redirecionar para outro domínio).</summary>
     public static string SafeReturnUrl(string? url) =>
-        !string.IsNullOrEmpty(url) && url[0] == '/' && !url.StartsWith("//") && !url.StartsWith("/\\") ? url : "/carteirinha";
+        !string.IsNullOrEmpty(url) && url[0] == '/' && !url.StartsWith("//") && !url.StartsWith("/\\") ? url : ProfilePath;
 }

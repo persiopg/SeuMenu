@@ -75,7 +75,7 @@
                 <input class="form-control mb-3" @bind="store.Description" />
                 <label class="form-label">Endereço da loja (para retirada)</label>
                 <input class="form-control mb-3" @bind="store.Address" />
-                <label class="form-label">WhatsApp que recebe os pedidos</label>
+                <label class="form-label">WhatsApp da loja (para falar com os clientes)</label>
                 <input class="form-control" @bind="store.WhatsAppNumber" placeholder="5511999999999" inputmode="numeric" />
                 <div class="form-text">Com DDI 55 + DDD + número, só dígitos.</div>
             </div>
@@ -124,8 +124,13 @@
                         <label for="pm-@method" class="form-check-label">@Formatting.PaymentLabel(method)</label>
                     </div>
                 }
-                <label class="form-label mt-3">Chave Pix (opcional, aparece para o cliente)</label>
+                <label class="form-label mt-3">Chave Pix (opcional)</label>
                 <input class="form-control" @bind="store.PixKey" />
+                <div class="form-check form-switch mt-2">
+                    <input id="show-pix" class="form-check-input" type="checkbox" role="switch" @bind="store.ShowPixKey" />
+                    <label for="show-pix" class="form-check-label">Mostrar a chave na finalização, para o cliente pagar antes</label>
+                </div>
+                <div class="form-text">Deixe desligado se você cobra o Pix na maquininha, na entrega ou na retirada.</div>
             </div>
         </div>
     </div>

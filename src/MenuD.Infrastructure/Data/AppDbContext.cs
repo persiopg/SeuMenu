@@ -36,10 +36,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderStatusChange> OrderStatusChanges => Set<OrderStatusChange>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<LoyaltyStamp> LoyaltyStamps => Set<LoyaltyStamp>();
     public DbSet<StorePayment> StorePayments => Set<StorePayment>();
     public DbSet<BillingNotice> BillingNotices => Set<BillingNotice>();
     public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<StoreOpeningPeriod> OpeningPeriods => Set<StoreOpeningPeriod>();
     public DbSet<DeliveryZone> DeliveryZones => Set<DeliveryZone>();
     public DbSet<ProductSize> ProductSizes => Set<ProductSize>();
@@ -184,7 +186,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(c => c.Email).HasMaxLength(256);
             e.Property(c => c.Name).HasMaxLength(120);
             e.Property(c => c.Code).HasMaxLength(Loyalty.CodeLength);
+            e.Property(c => c.Phone).HasMaxLength(30);
             e.Ignore(c => c.FirstName);
+        });
+
+        b.Entity<CustomerAddress>(e =>
+        {
+            e.HasIndex(a => a.CustomerId);
+            e.Property(a => a.Label).HasMaxLength(CustomerAddress.LabelMaxLength);
+            // Conta excluída: os endereços vão junto.
+            e.HasOne<Customer>().WithMany().HasForeignKey(a => a.CustomerId).OnDelete(DeleteBehavior.Cascade);
+            e.OwnsOne(a => a.Address, a =>
+            {
+                a.Property(x => x.Street).HasMaxLength(200);
+                a.Property(x => x.Number).HasMaxLength(20);
+                a.Property(x => x.Complement).HasMaxLength(100);
+                a.Property(x => x.Neighborhood).HasMaxLength(100);
+                a.Property(x => x.Reference).HasMaxLength(200);
+                a.Property(x => x.ZipCode).HasMaxLength(9);
+            });
+            e.Navigation(a => a.Address).IsRequired();
         });
 
         b.Entity<StorePayment>(e =>
@@ -208,7 +229,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(s => s.PixName).HasMaxLength(60);
             e.Property(s => s.PixCity).HasMaxLength(60);
             e.Property(s => s.SupportWhatsApp).HasMaxLength(20);
+            e.Property(s => s.VapidPublicKey).HasMaxLength(100);
+            e.Property(s => s.VapidPrivateKey).HasMaxLength(100);
             e.Ignore(s => s.HasPix);
+        });
+
+        b.Entity<PushSubscription>(e =>
+        {
+            e.HasIndex(p => p.Endpoint).IsUnique();
+            e.HasIndex(p => p.StoreId);
+            e.Property(p => p.Endpoint).HasMaxLength(1000);
+            e.Property(p => p.P256dh).HasMaxLength(200);
+            e.Property(p => p.Auth).HasMaxLength(100);
+            e.Property(p => p.Device).HasMaxLength(60);
+            e.HasOne<Store>().WithMany().HasForeignKey(p => p.StoreId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<LoyaltyStamp>(e =>

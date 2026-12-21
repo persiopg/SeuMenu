@@ -17,7 +17,7 @@
             <h2>Seu cardápio no ar hoje, com @Billing.TrialDays dias grátis.</h2>
             <p>Sem cartão de crédito e sem comissão por pedido. Depois, é só pagar a mensalidade por Pix.</p>
             <ul class="auth-points">
-                <li><Icon Name="check" /> Pedidos prontos no seu WhatsApp</li>
+                <li><Icon Name="check" /> Pedidos direto no seu painel, com som e impressão</li>
                 <li><Icon Name="check" /> Entrega, retirada e mesa (QR code)</li>
                 <li><Icon Name="check" /> Cupons, relatórios e aviso de pedido novo</li>
             </ul>
@@ -46,7 +46,7 @@
                     <ValidationMessage For="() => Input.StoreName" class="text-danger small" />
                 </div>
                 <div class="mb-3">
-                    <label class="form-label" for="whats">WhatsApp que vai receber os pedidos</label>
+                    <label class="form-label" for="whats">WhatsApp da loja (para falar com os clientes)</label>
                     <InputText id="whats" class="form-control" @bind-Value="Input.WhatsApp" placeholder="(11) 99999-9999" inputmode="tel" autocomplete="tel" />
                     <ValidationMessage For="() => Input.WhatsApp" class="text-danger small" />
                 </div>

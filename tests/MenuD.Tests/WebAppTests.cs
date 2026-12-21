@@ -129,16 +129,16 @@ public class WebAppTests(MenuDFactory factory) : IClassFixture<MenuDFactory>
     public async Task Customer_wallet_login_works_but_never_opens_the_backoffice()
     {
         var client = Client();
-        var visitor = WebUtility.HtmlDecode(await client.GetStringAsync("/carteirinha?loja=zabala"));
+        var visitor = WebUtility.HtmlDecode(await client.GetStringAsync("/perfil?loja=zabala"));
         Assert.Contains("Entrar com Google", visitor);
         Assert.Contains("A cada 10 pedidos, ganhe", visitor);
 
         // Sem Google configurado, em desenvolvimento entra o "Cliente Teste".
-        var login = await client.GetAsync("/carteirinha/entrar?voltar=/zabala");
+        var login = await client.GetAsync("/perfil/entrar?voltar=/zabala");
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         Assert.Equal("/zabala", login.Headers.Location!.OriginalString);
 
-        var wallet = WebUtility.HtmlDecode(await client.GetStringAsync("/carteirinha"));
+        var wallet = WebUtility.HtmlDecode(await client.GetStringAsync("/perfil"));
         Assert.Contains("Olá, Cliente!", wallet);
         Assert.Matches("[1-9][0-9]{2}-[0-9]{3}", wallet);
 
@@ -156,14 +156,33 @@ public class WebAppTests(MenuDFactory factory) : IClassFixture<MenuDFactory>
     [InlineData("/\\evil.com")]
     public async Task Wallet_login_never_redirects_to_other_sites(string target)
     {
-        var res = await Client().GetAsync("/carteirinha/entrar?voltar=" + Uri.EscapeDataString(target));
-        Assert.Equal("/carteirinha", res.Headers.Location!.OriginalString);
+        var res = await Client().GetAsync("/perfil/entrar?voltar=" + Uri.EscapeDataString(target));
+        Assert.Equal("/perfil", res.Headers.Location!.OriginalString);
+    }
+
+    [Theory]
+    [InlineData("/carteirinha?loja=zabala", "/perfil?loja=zabala")] // QR code já impresso no balcão
+    [InlineData("/carteirinha", "/perfil")]
+    [InlineData("/carteirinha/dados", "/perfil/dados")]
+    public async Task Old_wallet_links_go_to_the_profile(string old, string expected)
+    {
+        var res = await Client().GetAsync(old);
+        Assert.Equal(HttpStatusCode.MovedPermanently, res.StatusCode);
+        Assert.Equal(expected, res.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task Old_wallet_login_link_still_works()
+    {
+        var res = await Client().GetAsync("/carteirinha/entrar?voltar=/zabala");
+        Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+        Assert.Equal("/zabala", res.Headers.Location!.OriginalString);
     }
 
     [Fact]
     public async Task Deleting_wallet_account_requires_antiforgery_token()
     {
-        var res = await Client().PostAsync("/carteirinha/excluir", new FormUrlEncodedContent([]));
+        var res = await Client().PostAsync("/perfil/excluir", new FormUrlEncodedContent([]));
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
 

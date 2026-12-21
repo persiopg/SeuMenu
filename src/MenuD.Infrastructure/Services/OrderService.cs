@@ -56,7 +56,8 @@ public record OrderRef(Guid Id, int Number);
 /// <summary>O que o cliente da carteirinha usou no último pedido.</summary>
 public record CustomerDetails(string Name, string Phone, DeliveryAddress? Address);
 
-public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null)
+/// <param name="push">Fila do aviso de pedido no celular da loja (opcional: nos testes fica sem).</param>
+public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null, PushQueue? push = null)
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
@@ -329,6 +330,9 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         db.Orders.Add(order);
         await db.SaveChangesAsync(ct);
 
+        // Pedido do cardápio: avisa o celular de quem cuida da loja (no balcão, quem lança já está no painel).
+        if (!counter) push?.Enqueue(store.Id, PushTexts.NewOrder(order));
+
         return Result<PlacedOrder>.Ok(new PlacedOrder(order, WhatsAppMessageBuilder.BuildUrl(store, order)));
     }
 
@@ -345,9 +349,10 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             customerId = await db.Customers.Where(c => c.Code == code).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
             if (customerId is null) return "Carteirinha não encontrada. Confira o código com o cliente.";
         }
-        else if (!counter && req.CustomerId is { } id && await db.Customers.AnyAsync(c => c.Id == id, ct))
+        else if (!counter && req.CustomerId is { } id && await db.Customers.FirstOrDefaultAsync(c => c.Id == id, ct) is { } customer)
         {
             customerId = id;
+            await RememberCustomerDataAsync(db, customer, order, ct);
         }
 
         order.CustomerId = customerId;
@@ -356,6 +361,28 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         return await LoyaltyRules.RedeemAsync(db, store, customerId.Value, order, clock.GetUtcNow(), ct)
             ? null
             : "Ainda não há selos suficientes para o prêmio.";
+    }
+
+    /// <summary>
+    /// "Meus dados" que se montam sozinhos: o primeiro pedido com a carteirinha guarda o telefone e o endereço,
+    /// se o cliente ainda não tiver cadastrado. Nunca troca o que ele já salvou (isso ele faz em "Meus dados").
+    /// </summary>
+    private static async Task RememberCustomerDataAsync(AppDbContext db, Customer customer, Order order, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(customer.Phone) && Formatting.OnlyDigits(order.CustomerPhone).Length >= 10)
+            customer.Phone = Formatting.PhoneDisplay(order.CustomerPhone);
+        if (order.Address is { } a && !await db.CustomerAddresses.AnyAsync(x => x.CustomerId == customer.Id, ct))
+            db.CustomerAddresses.Add(new CustomerAddress
+            {
+                CustomerId = customer.Id,
+                Label = "Principal",
+                CreatedAt = order.CreatedAt,
+                Address = new DeliveryAddress
+                {
+                    Street = a.Street, Number = a.Number, Complement = a.Complement,
+                    Neighborhood = a.Neighborhood, Reference = a.Reference, ZipCode = a.ZipCode,
+                },
+            });
     }
 
     /// <summary>Um pedido da loja, com tudo (para imprimir).</summary>

@@ -59,7 +59,7 @@
             </ol>
             @if (o.Status == OrderStatus.Sent)
             {
-                <p class="track-hint">A loja ainda vai confirmar. Se você não enviou a mensagem no WhatsApp, envie para a loja receber.</p>
+                <p class="track-hint">A loja já recebeu seu pedido e vai confirmar em instantes. Esta página se atualiza sozinha.</p>
             }
         }
 
@@ -81,7 +81,7 @@
         </div>
 
         <div class="d-flex gap-2 flex-wrap mt-3">
-            <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="https://wa.me/@Formatting.OnlyDigits(tracked.WhatsAppNumber)?text=@Uri.EscapeDataString($"Olá! Sobre o meu pedido #{o.Number}.")">
+            <a class="btn btn-light d-inline-flex align-items-center gap-2" href="https://wa.me/@Formatting.OnlyDigits(tracked.WhatsAppNumber)?text=@Uri.EscapeDataString($"Olá! Sobre o meu pedido #{o.Number}.")">
                 <Icon Name="whatsapp" /> Falar com a loja
             </a>
             <a class="btn btn-light" href="/@tracked.StoreSlug">Voltar ao cardápio</a>

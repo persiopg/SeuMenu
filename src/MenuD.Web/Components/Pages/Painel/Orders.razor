@@ -9,15 +9,20 @@
 
 <PageTitle>Pedidos - Painel</PageTitle>
 
-<PageHeader Title="Pedidos" Subtitle="Os pedidos chegam no seu WhatsApp. Aqui fica o histórico, que se atualiza sozinho a cada 15 segundos.">
+<PageHeader Title="Pedidos" Subtitle="Os pedidos do cardápio chegam aqui na hora, com som e impressão automática. A lista se atualiza sozinha a cada 15 segundos.">
     <a class="btn btn-primary" href="/painel/pedidos/novo"><Icon Name="plus" Size="16" /> Novo pedido</a>
     <button class="btn btn-light" @onclick="Reload"><Icon Name="refresh" Size="16" /> Atualizar</button>
     <button class="btn btn-light" @onclick="() => printerOpen = true"><Icon Name="printer" Size="16" /> Impressora</button>
+    <button class="btn btn-light" @onclick="() => pushOpen = true"><Icon Name="bell" Size="16" /> Avisos no celular</button>
 </PageHeader>
 
 @if (printerOpen)
 {
     <PrinterSettingsSheet OnClose="() => printerOpen = false" />
+}
+@if (pushOpen)
+{
+    <PushSettingsSheet StoreId="StoreId" OnClose="() => pushOpen = false" />
 }
 
 <ErrorList Errors="errors" />
@@ -196,6 +201,7 @@ else
     private Timer? timer;
     private string? storeName;
     private bool printerOpen;
+    private bool pushOpen;
 
     protected override async Task OnStoreInitializedAsync()
     {

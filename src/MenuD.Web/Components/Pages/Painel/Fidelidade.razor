@@ -175,7 +175,7 @@ else if (store is not null)
 
     private bool Active => store?.LoyaltyActiveAt(DateTimeOffset.UtcNow) == true;
     private static string People(int n) => n == 1 ? "1 cliente" : $"{n} clientes";
-    private string JoinUrl => $"{Nav.BaseUri}carteirinha?loja={store!.Slug}";
+    private string JoinUrl => $"{Nav.BaseUri}perfil?loja={store!.Slug}";
 
     protected override async Task OnStoreInitializedAsync()
     {
