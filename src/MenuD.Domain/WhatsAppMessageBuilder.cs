@@ -114,21 +114,28 @@ public static class WhatsAppMessageBuilder
     /// <summary>Endereço da página de acompanhamento do pedido.</summary>
     public static string TrackingPath(Store store, Order order) => $"/{store.Slug}/pedido/{order.Id:N}";
 
+    /// <summary>Link wa.me para o lojista abrir a conversa com o cliente do pedido. Null se não houver telefone válido.</summary>
+    public static string? CustomerChatUrl(Order order, string? storeName) =>
+        ChatUrl(order.CustomerPhone, string.IsNullOrWhiteSpace(storeName)
+            ? $"{Greeting(order.CustomerName, null)} Sobre o seu pedido #{order.Number}."
+            : $"{Greeting(order.CustomerName, storeName).TrimEnd('.')}, sobre o seu pedido #{order.Number}.");
+
+    /// <summary>"Olá, Ana! Aqui é da Zabala."</summary>
+    public static string Greeting(string? customerName, string? storeName)
+    {
+        var first = (customerName ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        var hello = string.IsNullOrEmpty(first) || first == "Balcão" ? "Olá!" : $"Olá, {char.ToUpper(first[0], Formatting.PtBr)}{first[1..]}!";
+        return string.IsNullOrWhiteSpace(storeName) ? hello : $"{hello} Aqui é da {storeName.Trim().TrimEnd('.')}.";
+    }
+
     /// <summary>
-    /// Link wa.me para o lojista abrir a conversa com o cliente do pedido.
+    /// Link wa.me que abre a conversa com o texto já escrito (a pessoa edita e envia).
     /// Telefones brasileiros sem DDI (10 ou 11 dígitos) ganham o 55. Retorna null se não houver telefone válido.
     /// </summary>
-    public static string? CustomerChatUrl(Order order, string? storeName)
+    public static string? ChatUrl(string? phone, string text)
     {
-        var digits = Formatting.OnlyDigits(order.CustomerPhone).TrimStart('0');
+        var digits = Formatting.OnlyDigits(phone).TrimStart('0');
         if (digits.Length is 10 or 11) digits = "55" + digits;
-        if (digits.Length is < 12 or > 15) return null;
-
-        var firstName = (order.CustomerName ?? "").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        var greeting = string.IsNullOrEmpty(firstName) || firstName == "Balcão" ? "Olá!" : $"Olá, {firstName}!";
-        var text = string.IsNullOrWhiteSpace(storeName)
-            ? $"{greeting} Sobre o seu pedido #{order.Number}."
-            : $"{greeting} Aqui é da {storeName.Trim()}, sobre o seu pedido #{order.Number}.";
-        return $"https://wa.me/{digits}?text={Uri.EscapeDataString(text)}";
+        return digits.Length is < 12 or > 15 ? null : $"https://wa.me/{digits}?text={Uri.EscapeDataString(text)}";
     }
 }

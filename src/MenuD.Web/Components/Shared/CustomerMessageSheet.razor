@@ -1,0 +1,48 @@
+@* Mensagens prontas para o cliente: um toque abre o WhatsApp com o texto, que ainda pode ser mudado lá. *@
+@inject CustomerHistoryService HistorySvc
+@inject CouponService CouponSvc
+@inject NavigationManager Nav
+
+<div class="sheet-backdrop" @onclick="OnClose"></div>
+<div class="sheet" role="dialog" aria-modal="true" aria-label="@($"Mensagem para {Customer.Name}")">
+    <button class="sheet-close" @onclick="OnClose" aria-label="Fechar"><Icon Name="x" /></button>
+    <div class="sheet-body">
+        <h3 class="sheet-title">Mensagem para @Customer.Name</h3>
+        <p class="sheet-desc">Toque em uma. O WhatsApp abre com o texto pronto e você pode mudar antes de enviar.</p>
+        @if (messages is null)
+        {
+            <p class="text-muted">Carregando...</p>
+        }
+        else
+        {
+            @foreach (var m in messages)
+            {
+                <a class="message-option" @key="m.Title" href="@WhatsAppMessageBuilder.ChatUrl(Customer.PhoneKey, m.Text)" target="_blank" rel="noopener" @onclick="OnClose">
+                    <Icon Name="@m.Icon" Size="18" />
+                    <span><strong>@m.Title</strong><span class="message-text">@m.Text.Trim()</span></span>
+                </a>
+            }
+            @if (noCoupons)
+            {
+                <p class="small text-muted mt-3 mb-0">Quer dar desconto? <a href="/painel/cupons">Crie um cupom</a> e a mensagem dele aparece aqui.</p>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Store Store { get; set; } = default!;
+    [Parameter, EditorRequired] public CustomerSummary Customer { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private List<CustomerMessage>? messages;
+    private bool noCoupons;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var coupons = await CouponSvc.ListUsableAsync(Store.Id, Customer.PhoneKey);
+        var history = await HistorySvc.GetAsync(Store.Id, Customer.PhoneKey);
+        noCoupons = coupons.Count == 0;
+        messages = CustomerMessages.For(Customer.Name, Store.Name, Nav.BaseUri + Store.Slug, Customer.LastOrderAt, history?.Usual, coupons, DateTimeOffset.UtcNow);
+    }
+}

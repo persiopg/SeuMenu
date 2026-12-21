@@ -4,6 +4,7 @@
 @rendermode InteractiveServer
 @inherits StorePageBase
 @inject CustomerHistoryService HistorySvc
+@inject StoreService StoreSvc
 
 <PageTitle>Clientes - Painel</PageTitle>
 
@@ -25,20 +26,26 @@ else if (customers.Count == 0)
 }
 else
 {
-    var found = CustomerHistoryService.Search(customers, term).ToList();
+    var found = CustomerHistoryService.SearchWithAddress(customers, term).ToList();
     <div class="section-card">
         <div class="sf-search mb-2">
             <Icon Name="search" />
-            <input type="text" placeholder="Buscar por nome ou telefone" aria-label="Buscar cliente por nome ou telefone" @bind="term" @bind:event="oninput" />
+            <input type="text" placeholder="Buscar por nome, telefone ou endereço" aria-label="Buscar cliente por nome, telefone ou endereço" @bind="term" @bind:event="oninput" />
         </div>
         @if (found.Count == 0) { <p class="text-muted text-center py-4 mb-0">Nenhum cliente encontrado.</p> }
         @foreach (var c in found.Take(MaxRows))
         {
-            <button class="customer-row" @key="c.PhoneKey" aria-expanded="@(open == c.PhoneKey ? "true" : "false")" @onclick="() => ToggleAsync(c.PhoneKey)">
-                <span><strong>@c.Name</strong><br /><span class="small text-muted">@Formatting.Phone(c.PhoneKey)</span></span>
-                <span class="text-end small">@c.Orders @(c.Orders == 1 ? "pedido" : "pedidos")<br /><span class="text-muted">último em @Date(c.LastOrderAt)</span></span>
+            <div class="customer-line" @key="c.PhoneKey">
+            <button class="customer-row" aria-expanded="@(open == c.PhoneKey ? "true" : "false")" @onclick="() => ToggleAsync(c.PhoneKey)">
+                <span><strong>@c.Name</strong><br /><span class="small text-muted">@Formatting.Phone(c.PhoneKey)<br />@(c.Address?.ToString() ?? "Sem endereço de entrega")</span></span>
+                <span class="customer-orders small">@c.Orders @(c.Orders == 1 ? "pedido" : "pedidos")<br /><span class="text-muted">último em @Date(c.LastOrderAt)</span></span>
                 <Icon Name="@(open == c.PhoneKey ? "chevron-down" : "chevron-right")" Size="16" Class="text-muted" />
             </button>
+            @if (WhatsAppMessageBuilder.ChatUrl(c.PhoneKey, "") is not null)
+            {
+                <button class="btn btn-sm btn-whatsapp" @onclick="() => messaging = c" aria-label="@($"Mandar mensagem para {c.Name} no WhatsApp")" title="Mandar mensagem no WhatsApp"><Icon Name="whatsapp" Size="18" /><span class="d-none d-sm-inline">Mensagem</span></button>
+            }
+            </div>
             @if (open == c.PhoneKey && history is not null)
             {
                 <div class="customer-detail" @key="@("d" + c.PhoneKey)">
@@ -49,7 +56,6 @@ else
                     </div>
                     <div class="small text-muted mt-3">
                         Total gasto: <strong>@Formatting.Money(c.Spent)</strong>
-                        @if (history.Address is { } address) { <text> · Último endereço: @address</text> }
                     </div>
                     <div class="fw-bold small mt-3 mb-1">Últimos pedidos</div>
                     @foreach (var o in history.Orders.Take(10))
@@ -65,6 +71,10 @@ else
         @if (found.Count > MaxRows) { <p class="small text-muted mt-3 mb-0">Mostrando @MaxRows de @found.Count. Use a busca para achar os outros.</p> }
     </div>
     <p class="small text-muted mt-3">O cliente é reconhecido pelo telefone. Pedidos sem telefone não entram aqui.</p>
+    @if (messaging is not null && store is not null)
+    {
+        <CustomerMessageSheet @key="messaging.PhoneKey" Store="store" Customer="messaging" OnClose="() => messaging = null" />
+    }
 }
 
 @code {
@@ -74,11 +84,14 @@ else
 
     private List<CustomerSummary>? customers;
     private string? term;
+    private Store? store;
+    private CustomerSummary? messaging;
     private string? open;
     private CustomerHistory? history;
 
     protected override async Task OnStoreInitializedAsync()
     {
+        store = await StoreSvc.GetAsync(StoreId);
         customers = await HistorySvc.ListAsync(StoreId);
         if (CustomerHabits.PhoneKey(Tel) is { } key && customers.Any(c => c.PhoneKey == key))
         {

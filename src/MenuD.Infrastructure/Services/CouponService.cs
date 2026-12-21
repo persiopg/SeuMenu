@@ -18,6 +18,19 @@ public class CouponService(IDbContextFactory<AppDbContext> dbFactory, TimeProvid
             .OrderByDescending(c => c.IsActive).ThenBy(c => c.Code).ToListAsync(ct);
     }
 
+    /// <summary>Cupons que este cliente ainda pode usar (valendo hoje e, se for "1 por telefone", sem uso dele).</summary>
+    public async Task<List<Coupon>> ListUsableAsync(Guid storeId, string phoneKey, CancellationToken ct = default)
+    {
+        var today = Billing.Today(clock.GetUtcNow());
+        var valid = (await ListAsync(storeId, ct)).Where(c => Coupons.Problem(c, c.MinOrder, FulfillmentType.Delivery, today) is null).ToList();
+        if (!valid.Any(c => c.OncePerPhone)) return valid;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var used = await db.Orders.AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.PhoneKey == phoneKey && o.CouponCode != null && o.Status != OrderStatus.Canceled)
+            .Select(o => o.CouponCode).Distinct().ToListAsync(ct);
+        return valid.Where(c => !c.OncePerPhone || !used.Contains(c.Code)).ToList();
+    }
+
     public async Task<Result<Coupon>> SaveAsync(Guid storeId, Coupon input, CancellationToken ct = default)
     {
         input.Code = Coupons.NormalizeCode(input.Code);

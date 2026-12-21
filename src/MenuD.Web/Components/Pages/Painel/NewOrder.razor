@@ -106,7 +106,7 @@
                                 @foreach (var c in suggestions)
                                 {
                                     <button @key="c.PhoneKey" @onclick="() => SelectCustomer(c.PhoneKey)">
-                                        <span><strong>@c.Name</strong> · @Formatting.Phone(c.PhoneKey)</span>
+                                        <span><strong>@c.Name</strong> · @Formatting.Phone(c.PhoneKey)@if (c.Address is not null) { <br /><span class="text-muted small">@c.Address</span> }</span>
                                         <span class="text-muted">@c.Orders @(c.Orders == 1 ? "pedido" : "pedidos")</span>
                                     </button>
                                 }
@@ -119,6 +119,7 @@
                                     <div>
                                         <strong>@history.Summary.Name</strong> · @Formatting.Phone(history.Summary.PhoneKey)
                                         <div class="text-muted small">@history.Summary.Orders @(history.Summary.Orders == 1 ? "pedido" : "pedidos") · último em @Billing.BrazilTime(history.Summary.LastOrderAt).ToString("dd/MM/yyyy")</div>
+                                        @if (history.Summary.Address is { } last) { <div class="text-muted small">Último endereço: @last</div> }
                                     </div>
                                     <button class="btn btn-sm btn-icon btn-light" @onclick="ForgetCustomerData" aria-label="Não é este cliente" title="Não é este cliente"><Icon Name="x" Size="14" /></button>
                                 </div>
@@ -375,7 +376,7 @@
         // Nome já digitado pelo atendente fica; busca por parte do nome ou telefone é trocada pelo nome completo.
         if (string.IsNullOrWhiteSpace(customerName) || CustomerHistoryService.Search([found.Summary], customerName).Any()) customerName = found.Summary.Name;
         phone = Formatting.Phone(key);
-        if (found.Address is { } a && string.IsNullOrWhiteSpace(address.Street))
+        if (found.Summary.Address is { } a && string.IsNullOrWhiteSpace(address.Street))
             address = new DeliveryAddress
             {
                 Street = a.Street, Number = a.Number, Complement = a.Complement, Neighborhood = a.Neighborhood, Reference = a.Reference, ZipCode = a.ZipCode,

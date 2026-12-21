@@ -85,6 +85,7 @@ public class CustomerHistoryTests
         var first = Order(mine, "11999998888", Item(Burger));
         var latest = Order(mine, "+55 (11) 99999-8888", Item(Burger));
         latest.CustomerName = "José Silva";
+        first.Address = new() { Street = "Rua Mário Fabrri", Number = "562", Neighborhood = "Jardim Aeroporto", ZipCode = "14025-000" }; // o mais novo foi na mesa
         var canceled = Order(mine, "11999998888", Item(Fries));
         canceled.Status = OrderStatus.Canceled;
         await using (var db = factory.CreateDbContext())
@@ -105,6 +106,15 @@ public class CustomerHistoryTests
         Assert.Single(CustomerHistoryService.Search([customer], "jose"));
         Assert.Single(CustomerHistoryService.Search([customer], "99999-88"));
         Assert.Empty(CustomerHistoryService.Search([customer], "maria"));
+
+        Assert.Equal("562", customer.Address?.Number);
+        Assert.Equal("562", history.Summary.Address?.Number);
+        foreach (var term in new[] { "mario fabrri 562", "562", "jd aeroporto", "14025000", "14025-000", "jose", "99999-88", "" })
+            Assert.Single(CustomerHistoryService.SearchWithAddress([customer], term));
+        Assert.Empty(CustomerHistoryService.SearchWithAddress([customer], "14025-001"));
+        Assert.Empty(CustomerHistoryService.SearchWithAddress([customer], "rua xv"));
+        // No Novo pedido o campo é o nome: uma pessoa chamada Mário não pode virar quem mora na Rua Mário.
+        Assert.Empty(CustomerHistoryService.Search([customer], "mario"));
     }
 
     [Fact]
