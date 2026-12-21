@@ -365,7 +365,7 @@
                             {
                                 <div class="loyalty-join">
                                     <span>@Domain.Loyalty.RuleText(store!). Entre para ganhar o selo deste pedido.</span>
-                                    <a class="btn btn-sm btn-light text-nowrap" href="@LoginUrl" data-enhance-nav="false">Entrar com Google</a>
+                                    <button type="button" class="btn btn-sm btn-light text-nowrap" @onclick="GoToLogin">Entrar com Google</button>
                                 </div>
                             }
                             else
@@ -493,7 +493,22 @@
     private bool LoyaltyOn => store is { LoyaltyReward.Length: > 0 } && store.LoyaltyActiveAt(DateTimeOffset.UtcNow);
     /// <summary>Selos do cliente numa loja que encerrou o programa.</summary>
     private int lostStamps;
-    private string LoginUrl => "/carteirinha/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath);
+    private string LoginUrl => "/carteirinha/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath + "?finalizar=1");
+    /// <summary>1 = veio do login no meio do pedido: abre a finalização com a sacola salva.</summary>
+    [SupplyParameterFromQuery] public int? Finalizar { get; set; }
+    private string CheckoutDraftKey => $"menud:checkout:{store!.Slug}";
+
+    /// <summary>O que estava preenchido na finalização, para não perder na ida e volta do login.</summary>
+    private sealed record CheckoutDraft(FulfillmentType Fulfillment, PaymentMethods Payment, decimal? ChangeFor, string? Notes);
+
+    /// <summary>Guarda o formulário (o login sai da página) e vai para o Google.</summary>
+    private async Task GoToLogin()
+    {
+        await JS.TryInvokeVoidAsync("localStorage.setItem", CustomerKey, JsonSerializer.Serialize(customer, Json));
+        await JS.TryInvokeVoidAsync("sessionStorage.setItem", CheckoutDraftKey,
+            JsonSerializer.Serialize(new CheckoutDraft(fulfillment, payment, changeFor, orderNotes), Json));
+        Nav.NavigateTo(LoginUrl, forceLoad: true);
+    }
 
     private enum View { Menu, Cart, Checkout, Done }
 
@@ -513,6 +528,10 @@
     private Store? store;
     private Dictionary<Guid, Product> products = [];
     private List<CartItem> cart = [];
+    /// <summary>Sacola salva já lida do navegador (guarda a chave, caso a página mude de loja).</summary>
+    private string? restoredKey;
+    /// <summary>Loja, carteirinha e padrões de entrega/pagamento já carregados (a sacola salva só é lida depois).</summary>
+    private bool loaded;
     private View view = View.Menu;
 
     private string? search;
@@ -560,6 +579,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        loaded = false;
         store = await Stores.GetMenuAsync(Slug);
         if (store is null)
         {
@@ -591,11 +611,15 @@
             fulfillment = store.AcceptsDelivery ? FulfillmentType.Delivery : FulfillmentType.Pickup;
             payment = Formatting.Split(store.PaymentMethods).FirstOrDefault();
         }
+        loaded = true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || store is null) return;
+        // Não dá para olhar só o firstRender: a primeira renderização pode acontecer antes de a loja carregar,
+        // e aí a sacola salva nunca seria lida (aparecia vazia, por exemplo, na volta do login).
+        if (!loaded || store is null || restoredKey == CartKey) return;
+        restoredKey = CartKey;
         try
         {
             var savedCart = await JS.TryInvokeAsync<string?>("localStorage.getItem", CartKey);
@@ -614,7 +638,55 @@
                 lastOrder = o;
         }
         catch (JsonException) { /* dado antigo/corrompido: ignora */ }
+        await FillFromLastOrder();
+        // Voltou do login da carteirinha no meio do pedido: continua de onde parou, com o que já tinha preenchido.
+        if (Finalizar == 1 && cart.Count > 0)
+        {
+            view = View.Checkout;
+            await RestoreCheckoutDraft();
+        }
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// Cliente da carteirinha: completa nome, telefone e endereço com o último pedido dele.
+    /// Só preenche o que está vazio, para nunca apagar o que ele digitou ou o que o navegador lembrou.
+    /// </summary>
+    private async Task FillFromLastOrder()
+    {
+        if (loyaltyCard is null || dineIn) return;
+        var last = await OrderSvc.LastDetailsAsync(loyaltyCard.CustomerId, store!.Id);
+        if (last is null) return;
+        if (string.IsNullOrWhiteSpace(customer.Name)) customer.Name = last.Name;
+        if (string.IsNullOrWhiteSpace(customer.Phone)) customer.Phone = last.Phone;
+        var a = customer.Address;
+        if (last.Address is { } saved && string.IsNullOrWhiteSpace(a.Street) && string.IsNullOrWhiteSpace(a.Neighborhood))
+        {
+            a.Street = saved.Street;
+            a.Number = saved.Number;
+            a.Complement = saved.Complement;
+            a.Neighborhood = saved.Neighborhood;
+            a.Reference = saved.Reference;
+            a.ZipCode = saved.ZipCode;
+        }
+    }
+
+    private async Task RestoreCheckoutDraft()
+    {
+        var saved = await JS.TryInvokeAsync<string?>("sessionStorage.getItem", CheckoutDraftKey);
+        await JS.TryInvokeVoidAsync("sessionStorage.removeItem", CheckoutDraftKey);
+        if (string.IsNullOrEmpty(saved) || dineIn) return;
+        CheckoutDraft? draft;
+        try { draft = JsonSerializer.Deserialize<CheckoutDraft>(saved, Json); }
+        catch (JsonException) { return; }
+        if (draft is null) return;
+        // Só aceita o que a loja ainda oferece (ela pode ter mudado no meio do caminho).
+        if ((draft.Fulfillment == FulfillmentType.Delivery && store!.AcceptsDelivery)
+            || (draft.Fulfillment == FulfillmentType.Pickup && store!.AcceptsPickup))
+            fulfillment = draft.Fulfillment;
+        if (Formatting.Split(store!.PaymentMethods).Contains(draft.Payment)) payment = draft.Payment;
+        changeFor = draft.ChangeFor;
+        orderNotes = draft.Notes;
     }
 
     /// <summary>Máximo permitido para a linha <paramref name="lineKey"/>, considerando o estoque já usado pelas outras linhas.</summary>

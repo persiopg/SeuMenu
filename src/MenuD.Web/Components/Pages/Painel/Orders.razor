@@ -12,7 +12,13 @@
 <PageHeader Title="Pedidos" Subtitle="Os pedidos chegam no seu WhatsApp. Aqui fica o histórico, que se atualiza sozinho a cada 15 segundos.">
     <a class="btn btn-primary" href="/painel/pedidos/novo"><Icon Name="plus" Size="16" /> Novo pedido</a>
     <button class="btn btn-light" @onclick="Reload"><Icon Name="refresh" Size="16" /> Atualizar</button>
+    <button class="btn btn-light" @onclick="() => printerOpen = true"><Icon Name="printer" Size="16" /> Impressora</button>
 </PageHeader>
+
+@if (printerOpen)
+{
+    <PrinterSettingsSheet OnClose="() => printerOpen = false" />
+}
 
 <ErrorList Errors="errors" />
 
@@ -189,6 +195,7 @@ else
     private IReadOnlyList<string>? errors;
     private Timer? timer;
     private string? storeName;
+    private bool printerOpen;
 
     protected override async Task OnStoreInitializedAsync()
     {

@@ -52,6 +52,9 @@ public record TrackedOrder(Order Order, string StoreName, string StoreSlug, stri
 
 /// <summary>Para o aviso de pedido novo no painel.</summary>
 public record OrderAlertState(int LastOnlineNumber, int Waiting);
+public record OrderRef(Guid Id, int Number);
+/// <summary>O que o cliente da carteirinha usou no último pedido.</summary>
+public record CustomerDetails(string Name, string Phone, DeliveryAddress? Address);
 
 public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null)
 {
@@ -388,6 +391,39 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             .MaxAsync(o => (int?)o.Number, ct) ?? 0;
         var waiting = await db.Orders.CountAsync(o => o.StoreId == storeId && o.Status == OrderStatus.Sent, ct);
         return new OrderAlertState(last, waiting);
+    }
+
+    /// <summary>
+    /// Dados do último pedido feito com a carteirinha, para já preencher a finalização.
+    /// Nome e telefone vêm do último pedido em qualquer loja; o endereço, só do último pedido com entrega
+    /// nesta loja (o de outra loja pode ser de outra cidade). Null se o cliente nunca pediu com a carteirinha.
+    /// </summary>
+    public async Task<CustomerDetails?> LastDetailsAsync(Guid customerId, Guid storeId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var mine = db.Orders.AsNoTracking().Where(o => o.CustomerId == customerId);
+        var last = await mine.OrderByDescending(o => o.CreatedAt)
+            .Select(o => new { o.CustomerName, o.CustomerPhone })
+            .FirstOrDefaultAsync(ct);
+        if (last is null) return null;
+        var address = await mine
+            .Where(o => o.StoreId == storeId && o.Fulfillment == FulfillmentType.Delivery && o.Address != null)
+            .OrderByDescending(o => o.CreatedAt)
+            .Select(o => o.Address)
+            .FirstOrDefaultAsync(ct);
+        return new CustomerDetails(last.CustomerName, last.CustomerPhone, address);
+    }
+
+    /// <summary>Pedidos online com número maior que este, do mais antigo ao mais novo (para imprimir na chegada).</summary>
+    public async Task<List<OrderRef>> ListOnlineAfterAsync(Guid storeId, int afterNumber, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Orders.AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.Origin == OrderOrigin.Online && o.Number > afterNumber)
+            .OrderBy(o => o.Number)
+            .Select(o => new OrderRef(o.Id, o.Number))
+            .Take(20)
+            .ToListAsync(ct);
     }
 
     /// <summary>Pedidos de um período (para os relatórios).</summary>

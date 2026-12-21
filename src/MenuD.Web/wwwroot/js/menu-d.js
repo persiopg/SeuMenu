@@ -121,9 +121,74 @@ window.menuD = (() => {
         baseTitle = null;
     }
 
-    // Página de impressão: abre a janela de imprimir sozinha.
+    /*
+     * Impressora do pedido. A configuração fica neste computador (localStorage): só o computador
+     * ligado na impressora imprime sozinho, e o celular do dono não.
+     */
+    const PRINTER_KEY = "menud:printer";
+    const PRINTER_DEFAULTS = { auto: false, paper: "80", copies: "completo" };
+
+    function printerSettings() {
+        try { return { ...PRINTER_DEFAULTS, ...JSON.parse(localStorage.getItem(PRINTER_KEY) || "{}") }; }
+        catch { return { ...PRINTER_DEFAULTS }; }
+    }
+
+    function savePrinterSettings(settings) {
+        localStorage.setItem(PRINTER_KEY, JSON.stringify({ ...printerSettings(), ...settings }));
+        return true;
+    }
+
+    function autoPrintOn() { return printerSettings().auto === true; }
+
+    const printQueue = [];
+    let printing = false;
+
+    /**
+     * Imprime os pedidos novos, um de cada vez, numa moldura escondida. Guarda o último número impresso:
+     * duas abas do painel abertas não imprimem o mesmo pedido duas vezes.
+     */
+    function autoPrint(storeKey, orders) {
+        const settings = printerSettings();
+        if (!settings.auto) return;
+        const key = `menud:printed:${storeKey}`;
+        let last = parseInt(localStorage.getItem(key) || "0", 10) || 0;
+        const vias = settings.copies === "ambas" ? ["completo", "cozinha"] : [settings.copies];
+        for (const o of orders) {
+            if (o.number <= last) continue;
+            for (const via of vias) printQueue.push(`${o.url}?via=${via}`);
+            last = o.number;
+        }
+        localStorage.setItem(key, String(last));
+        nextPrint();
+    }
+
+    function nextPrint() {
+        if (printing || !printQueue.length) return;
+        printing = true;
+        const frame = document.createElement("iframe");
+        frame.setAttribute("aria-hidden", "true");
+        frame.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+        let done = false;
+        const finish = () => {
+            if (done) return;
+            done = true;
+            // Dá tempo de o trabalho chegar na impressora antes de tirar a moldura.
+            setTimeout(() => { frame.remove(); printing = false; nextPrint(); }, 2000);
+        };
+        frame.addEventListener("load", () => {
+            try { frame.contentWindow.addEventListener("afterprint", finish); } catch { finish(); }
+        });
+        setTimeout(finish, 60000); // se algo travar, segue para o próximo
+        frame.src = printQueue.shift();
+        document.body.appendChild(frame);
+    }
+
+    // Página de impressão: ajusta ao papel deste computador e abre a janela de imprimir sozinha.
     window.addEventListener("load", () => {
-        if (document.querySelector("[data-autoprint]")) setTimeout(() => window.print(), 300);
+        const ticket = document.querySelector("[data-autoprint]");
+        if (!ticket) return;
+        document.body.classList.toggle("paper-58", printerSettings().paper === "58");
+        setTimeout(() => window.print(), 300);
     });
 
     /**
@@ -158,5 +223,5 @@ window.menuD = (() => {
     document.addEventListener("focusout", e => { if (isMoney(e.target)) commitMoney(e.target); }, true);
     document.addEventListener("keydown", e => { if (e.key === "Enter" && isMoney(e.target)) commitMoney(e.target); }, true);
 
-    return { copy, soundReady, enableSound, orderAlert, clearAlert };
+    return { copy, soundReady, enableSound, orderAlert, clearAlert, printerSettings, savePrinterSettings, autoPrintOn, autoPrint };
 })();

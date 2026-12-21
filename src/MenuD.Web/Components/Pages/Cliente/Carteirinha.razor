@@ -20,7 +20,10 @@
     <main class="wallet-container">
         @if (Erro == "login")
         {
-            <div class="alert alert-warning">Não foi possível entrar com o Google. Tente de novo.</div>
+            <div class="alert alert-warning">
+                Não foi possível entrar com o Google. Tente de novo.
+                @if (Env.IsDevelopment() && !string.IsNullOrEmpty(Motivo)) { <div class="small mt-1"><strong>Motivo (só aparece em teste):</strong> @Motivo</div> }
+            </div>
         }
         else if (Erro == "indisponivel")
         {
@@ -176,6 +179,8 @@
     /// <summary>Loja de onde o cliente veio (QR code do balcão ou link do cardápio).</summary>
     [SupplyParameterFromQuery] public string? Loja { get; set; }
     [SupplyParameterFromQuery] public string? Erro { get; set; }
+    /// <summary>Por que o Google recusou (o servidor só manda em desenvolvimento).</summary>
+    [SupplyParameterFromQuery] public string? Motivo { get; set; }
     [SupplyParameterFromQuery] public int? Excluida { get; set; }
 
     private Customer? customer;

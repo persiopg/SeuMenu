@@ -56,7 +56,12 @@ public static class CustomerAuth
                 };
                 o.Events.OnRemoteFailure = ctx =>
                 {
-                    ctx.Response.Redirect("/carteirinha?erro=login");
+                    ctx.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MenuD.CustomerAuth")
+                        .LogWarning(ctx.Failure, "Login com Google falhou: {Motivo}", ctx.Failure?.Message);
+                    // Em desenvolvimento, mostra o motivo na tela (em produção fica só no log).
+                    var detail = ctx.HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>().IsDevelopment()
+                        ? "&motivo=" + Uri.EscapeDataString(ctx.Failure?.Message ?? "desconhecido") : "";
+                    ctx.Response.Redirect("/carteirinha?erro=login" + detail);
                     ctx.HandleResponse();
                     return Task.CompletedTask;
                 };

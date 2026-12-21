@@ -56,6 +56,7 @@
         if (lastSeen < 0) lastSeen = state.LastOnlineNumber;
         if (state.LastOnlineNumber > lastSeen)
         {
+            await PrintAsync(lastSeen);
             newCount += state.LastOnlineNumber - lastSeen;
             lastNumber = state.LastOnlineNumber;
             lastSeen = state.LastOnlineNumber;
@@ -70,6 +71,17 @@
             var played = await JS.TryInvokeAsync<bool>("menuD.orderAlert", text, newCount);
             if (!played) askSound = true;
         }
+    }
+
+    /// <summary>Se este computador imprime sozinho, manda os pedidos novos para a impressora (o script evita repetir).</summary>
+    private async Task PrintAsync(int after)
+    {
+        if (!await JS.TryInvokeAsync<bool>("menuD.autoPrintOn")) return;
+        List<OrderRef> fresh;
+        try { fresh = await Orders.ListOnlineAfterAsync(StoreId, after); }
+        catch (Exception) { return; }
+        var list = fresh.Select(o => new { number = o.Number, url = $"/painel/pedidos/{o.Id}/imprimir" }).ToList();
+        await JS.TryInvokeVoidAsync("menuD.autoPrint", StoreId.ToString("N"), list);
     }
 
     private async Task EnableSound()

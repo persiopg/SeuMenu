@@ -180,6 +180,38 @@ public class LoyaltyTests
     }
 
     [Fact]
+    public async Task Last_details_bring_latest_name_and_phone_but_address_only_from_this_store()
+    {
+        var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
+        Assert.Null(await orders.LastDetailsAsync(ana.Id, store.Id));
+
+        var otherStore = Guid.NewGuid();
+        Order Make(Guid storeId, int minutes, string phone, string? street) => new()
+        {
+            StoreId = storeId, CustomerId = ana.Id, CustomerName = "Ana Souza", CustomerPhone = phone,
+            CreatedAt = clock.Now.AddMinutes(minutes),
+            Fulfillment = street is null ? FulfillmentType.Pickup : FulfillmentType.Delivery,
+            Address = street is null ? null : new DeliveryAddress { Street = street, Number = "10", Neighborhood = "Centro" },
+        };
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Orders.AddRange(
+                Make(store.Id, 1, "11911111111", "Rua Velha"),
+                Make(store.Id, 2, "11922222222", "Rua Nova"),
+                Make(store.Id, 3, "11933333333", null),          // retirada: não muda o endereço
+                Make(otherStore, 4, "11944444444", "Rua de Outra Cidade"));
+            await db.SaveChangesAsync();
+        }
+
+        var last = await orders.LastDetailsAsync(ana.Id, store.Id);
+
+        Assert.NotNull(last);
+        Assert.Equal("Ana Souza", last.Name);
+        Assert.Equal("11944444444", last.Phone);
+        Assert.Equal("Rua Nova", last.Address?.Street);
+    }
+
+    [Fact]
     public async Task Online_order_links_logged_customer_only_when_program_is_on()
     {
         var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");

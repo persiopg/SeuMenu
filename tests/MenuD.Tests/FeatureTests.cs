@@ -334,6 +334,20 @@ public class FeatureTests
         Assert.Equal(1, state.Waiting);
     }
 
+    [Fact]
+    public async Task Online_orders_after_a_number_come_oldest_first_without_counter_orders()
+    {
+        var first = (await orders.PlaceOrderAsync("pizza", Request(Refri()))).Value!.Order;
+        await orders.PlaceCounterOrderAsync(store.Id, Request(Refri()));
+        var second = (await orders.PlaceOrderAsync("pizza", Request(Refri()))).Value!.Order;
+        var third = (await orders.PlaceOrderAsync("pizza", Request(Refri()))).Value!.Order;
+
+        var fresh = await orders.ListOnlineAfterAsync(store.Id, first.Number);
+
+        Assert.Equal([second.Id, third.Id], fresh.Select(o => o.Id));
+        Assert.Empty(await orders.ListOnlineAfterAsync(store.Id, third.Number));
+    }
+
     // ---------- Relatórios ----------
 
     [Fact]

@@ -720,13 +720,33 @@ a:hover { color: var(--sm-primary-hover); }
 .ticket-total { font-weight: 800; font-size: 15px; margin-top: 2px; }
 .ticket-line { margin-top: 2px; }
 .ticket-foot { text-align: center; margin-top: 10px; font-size: 10px; }
-.ticket-actions { display: flex; gap: 8px; justify-content: center; margin: 12px 0 24px; }
+.ticket-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 12px 0 24px; }
+/* Via da cozinha: letra grande, para ler de longe */
+.ticket-kitchen { font-size: 15px; }
+.ticket-kitchen .ticket-title { font-size: 22px; }
+.ticket-kitchen .ticket-big { font-size: 19px; }
+.ticket-kitchen .ticket-item { margin-bottom: 6px; }
+/* Impressora pequena (58 mm): área útil de uns 48 mm */
+.paper-58 .ticket { width: 48mm; padding: 2px; font-size: 10px; }
+.paper-58 .ticket-store { font-size: 12px; }
+.paper-58 .ticket-title { font-size: 15px; }
+.paper-58 .ticket-big { font-size: 13px; }
+.paper-58 .ticket-total { font-size: 12px; }
+.paper-58 .ticket-kitchen { font-size: 12px; }
+.paper-58 .ticket-kitchen .ticket-title { font-size: 17px; }
+.paper-58 .ticket-kitchen .ticket-big { font-size: 15px; }
 @media print {
     @page { margin: 0; }
     .ticket-actions, #blazor-error-ui { display: none !important; }
     .ticket { margin: 0; width: 76mm; }
+    .paper-58 .ticket { width: 48mm; }
     body { background: #fff; }
 }
+
+/* Configuração da impressora */
+.printer-steps { margin: 6px 0 0; padding-left: 20px; font-size: .88rem; color: var(--sm-muted); }
+.printer-steps li + li { margin-top: 4px; }
+.printer-steps code { font-size: .82rem; }
 
 /* Escolher bairros da cidade */
 .zone-list { max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid var(--sm-line); border-radius: 10px; }

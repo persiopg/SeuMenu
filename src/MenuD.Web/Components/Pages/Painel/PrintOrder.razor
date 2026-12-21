@@ -5,21 +5,38 @@
 @inject StoreService Stores
 @inject NavigationManager Nav
 
-@* Comanda para impressora térmica (80 mm) ou papel comum. Abre a janela de impressão sozinha. *@
+@* Comanda para impressora térmica (80 ou 58 mm) ou papel comum. Abre a janela de impressão sozinha.
+   ?via=cozinha: só o que preparar, em letra grande e sem preços. *@
 <PageTitle>Pedido #@order?.Number - Imprimir</PageTitle>
 
-@if (order is not null && store is not null)
+@if (order is not null && store is not null && Kitchen)
+{
+    <div class="ticket ticket-kitchen" data-autoprint>
+        <div class="ticket-center">COZINHA · @store.Name</div>
+        <div class="ticket-title">PEDIDO #@order.Number</div>
+        <div class="ticket-center">@Local(order.CreatedAt).ToString("dd/MM HH:mm") · @order.CustomerName</div>
+        <div class="ticket-big">@Where(order)</div>
+        <hr />
+        @foreach (var i in order.Items)
+        {
+            <div class="ticket-item">
+                <div><strong>@i.Quantity× @i.Title</strong></div>
+                @foreach (var a in i.Addons) { <div class="ticket-sub">+ @a.Quantity× @a.Name</div> }
+                @foreach (var r in i.RemovedIngredients) { <div class="ticket-sub"><strong>SEM @r.ToUpperInvariant()</strong></div> }
+                @if (!string.IsNullOrEmpty(i.Notes)) { <div class="ticket-sub">Obs.: @i.Notes</div> }
+            </div>
+        }
+        @if (!string.IsNullOrEmpty(order.Notes)) { <hr /><div class="ticket-line"><strong>Obs.:</strong> @order.Notes</div> }
+        @if (order.RewardRedeemed is not null) { <div class="ticket-line"><strong>Prêmio:</strong> @order.RewardRedeemed</div> }
+    </div>
+}
+else if (order is not null && store is not null)
 {
     <div class="ticket" data-autoprint>
         <div class="ticket-store">@store.Name</div>
         <div class="ticket-title">PEDIDO #@order.Number</div>
         <div class="ticket-center">@Local(order.CreatedAt).ToString("dd/MM/yyyy HH:mm")</div>
-        <div class="ticket-big">@(order.Fulfillment switch
-        {
-            FulfillmentType.DineIn => $"MESA {order.TableNumber}",
-            FulfillmentType.Delivery => "ENTREGA",
-            _ => "RETIRADA",
-        })</div>
+        <div class="ticket-big">@Where(order)</div>
         <hr />
         @foreach (var i in order.Items)
         {
@@ -44,17 +61,24 @@
         @if (!string.IsNullOrEmpty(order.Notes)) { <div class="ticket-line"><strong>Obs.:</strong> @order.Notes</div> }
         <div class="ticket-foot">Menu-D · menu-d.com.br</div>
     </div>
+}
+@if (order is not null && store is not null)
+{
     <div class="ticket-actions">
         <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir</button>
+        <a class="btn btn-light" href="/painel/pedidos/@order.Id/imprimir@(Kitchen ? "" : "?via=cozinha")">@(Kitchen ? "Ver pedido completo" : "Via da cozinha")</a>
         <button type="button" class="btn btn-light" onclick="window.close()">Fechar</button>
     </div>
 }
 
 @code {
     [Parameter] public Guid Id { get; set; }
+    [SupplyParameterFromQuery] public string? Via { get; set; }
 
     private Order? order;
     private Store? store;
+
+    private bool Kitchen => string.Equals(Via, "cozinha", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnStoreInitializedAsync()
     {
@@ -62,6 +86,13 @@
         if (order is null) { Nav.NotFound(); return; }
         store = await Stores.GetAsync(StoreId);
     }
+
+    private static string Where(Order o) => o.Fulfillment switch
+    {
+        FulfillmentType.DineIn => $"MESA {o.TableNumber}",
+        FulfillmentType.Delivery => "ENTREGA",
+        _ => "RETIRADA",
+    };
 
     private static DateTimeOffset Local(DateTimeOffset d) => Billing.BrazilTime(d);
 }

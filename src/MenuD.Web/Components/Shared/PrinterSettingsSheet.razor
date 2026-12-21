@@ -1,0 +1,84 @@
+@* Impressora deste computador. Fica salvo só no navegador: o computador da impressora imprime sozinho, o celular não. *@
+@inject IJSRuntime JS
+
+<div class="sheet-backdrop" @onclick="OnClose"></div>
+<div class="sheet" role="dialog" aria-modal="true" aria-label="Impressora">
+    <button class="sheet-close" @onclick="OnClose" aria-label="Fechar"><Icon Name="x" /></button>
+    <div class="sheet-body">
+        <h3 class="sheet-title">Impressora</h3>
+        <p class="sheet-desc">Vale só para este computador. Configure no computador ligado na impressora.</p>
+
+        @if (failed)
+        {
+            <div class="alert alert-warning">Não deu para salvar neste navegador. Atualize a página (tecla F5) e tente de novo.</div>
+        }
+        @if (settings is null)
+        {
+            <p class="text-muted">Carregando...</p>
+        }
+        else
+        {
+            <div class="form-check form-switch mb-1">
+                <input class="form-check-input" type="checkbox" role="switch" id="auto-print" checked="@settings.Auto" @onchange="e => Save(settings with { Auto = (bool)e.Value! })" />
+                <label class="form-check-label fw-semibold" for="auto-print">Imprimir sozinho quando chegar pedido</label>
+            </div>
+            <p class="small text-muted">Funciona enquanto o painel estiver aberto neste computador (em qualquer página).</p>
+
+            <label class="form-label fw-semibold mt-2">Tamanho do papel</label>
+            <div class="segmented mb-3">
+                <button type="button" class="@(settings.Paper == "80" ? "active" : "")" @onclick='() => SetPaper("80")'>Normal (80 mm)</button>
+                <button type="button" class="@(settings.Paper == "58" ? "active" : "")" @onclick='() => SetPaper("58")'>Pequeno (58 mm)</button>
+            </div>
+
+            <label class="form-label fw-semibold">O que imprimir quando chegar pedido</label>
+            <div class="segmented mb-3">
+                <button type="button" class="@(settings.Copies == "completo" ? "active" : "")" @onclick='() => SetCopies("completo")'>Pedido completo</button>
+                <button type="button" class="@(settings.Copies == "cozinha" ? "active" : "")" @onclick='() => SetCopies("cozinha")'>Só cozinha</button>
+                <button type="button" class="@(settings.Copies == "ambas" ? "active" : "")" @onclick='() => SetCopies("ambas")'>Os dois</button>
+            </div>
+            <p class="small text-muted">A via da cozinha sai em letra grande, sem preços: só o que preparar.</p>
+
+            <div class="section-card mt-3 mb-0">
+                <strong>Para não aparecer a janela de impressão a cada pedido</strong>
+                <ol class="printer-steps">
+                    <li>No Windows, deixe a impressora de pedidos como <strong>impressora padrão</strong>.</li>
+                    <li>Crie um atalho do Google Chrome na área de trabalho, clique com o botão direito nele e vá em <strong>Propriedades</strong>.</li>
+                    <li>No campo <strong>Destino</strong>, coloque um espaço no final e escreva <code>--kiosk-printing</code>. Clique em OK.</li>
+                    <li>Feche todas as janelas do Chrome e abra o painel por esse atalho.</li>
+                </ol>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private PrinterSettings? settings;
+    private bool failed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var saved = await JS.TryInvokeAsync<PrinterSettings>("menuD.printerSettings");
+        failed = saved is null; // página com script antigo ou navegador sem armazenamento
+        settings = saved ?? new PrinterSettings();
+        StateHasChanged();
+    }
+
+    private async Task Save(PrinterSettings next)
+    {
+        settings = next;
+        failed = !await JS.TryInvokeAsync<bool>("menuD.savePrinterSettings", next);
+    }
+
+    private Task SetPaper(string paper) => Save(settings! with { Paper = paper });
+    private Task SetCopies(string copies) => Save(settings! with { Copies = copies });
+
+    public sealed record PrinterSettings
+    {
+        public bool Auto { get; init; }
+        public string Paper { get; init; } = "80";
+        public string Copies { get; init; } = "completo";
+    }
+}
