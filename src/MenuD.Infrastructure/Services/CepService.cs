@@ -2,9 +2,9 @@ using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
-using SeuMenu.Domain;
+using MenuD.Domain;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 public enum CepStatus { Found, NotFound, Invalid, Unavailable }
 

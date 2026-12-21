@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 /// <summary>Mensalidade confirmada pelo SuperAdmin ("Recebi").</summary>
 public class StorePayment : Entity
@@ -61,6 +61,8 @@ public static class Billing
     public const int ReminderDays = 5;
     /// <summary>Dias de tolerância depois do vencimento.</summary>
     public const int GraceDays = 7;
+    /// <summary>Dias grátis da loja criada pelo próprio lojista no site (o primeiro vencimento cai depois disso).</summary>
+    public const int TrialDays = 7;
 
     private static readonly TimeSpan BrazilOffset = TimeSpan.FromHours(-3);
 

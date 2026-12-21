@@ -1,7 +1,7 @@
 using System.Net;
-using SeuMenu.Domain;
+using MenuD.Domain;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 public record EmailContent(string Subject, string Text, string Html);
 

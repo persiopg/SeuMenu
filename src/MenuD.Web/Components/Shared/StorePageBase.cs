@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Infrastructure.Data;
 
-namespace SeuMenu.Web.Components.Shared;
+namespace MenuD.Web.Components.Shared;
 
 /// <summary>Base das páginas do painel do lojista: resolve a loja do usuário logado.</summary>
 public abstract class StorePageBase : ComponentBase

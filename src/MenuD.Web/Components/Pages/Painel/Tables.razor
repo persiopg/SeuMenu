@@ -114,7 +114,7 @@ else if (store is not null)
         }
     }
 
-    private async Task Copy(string text) => copied = await JS.TryInvokeAsync<bool>("seuMenu.copy", text);
+    private async Task Copy(string text) => copied = await JS.TryInvokeAsync<bool>("menuD.copy", text);
 
     private static string Qr(string text)
     {

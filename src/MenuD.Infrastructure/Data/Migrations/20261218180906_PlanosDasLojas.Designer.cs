@@ -6,11 +6,11 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Infrastructure.Data;
 
 #nullable disable
 
-namespace SeuMenu.Infrastructure.Data.Migrations;
+namespace MenuD.Infrastructure.Data.Migrations;
 
 [DbContext(typeof(AppDbContext))]
 [Migration("20261218180906_PlanosDasLojas")]
@@ -158,7 +158,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("AspNetUserTokens");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Category", b =>
+        modelBuilder.Entity("MenuD.Domain.Category", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -185,7 +185,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("Categories");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Customer", b =>
+        modelBuilder.Entity("MenuD.Domain.Customer", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -225,7 +225,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("Customers");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.LoyaltyStamp", b =>
+        modelBuilder.Entity("MenuD.Domain.LoyaltyStamp", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -264,7 +264,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("LoyaltyStamps");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Order", b =>
+        modelBuilder.Entity("MenuD.Domain.Order", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -344,7 +344,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("Orders");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.OrderItem", b =>
+        modelBuilder.Entity("MenuD.Domain.OrderItem", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -383,7 +383,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("OrderItems");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.OrderItemAddon", b =>
+        modelBuilder.Entity("MenuD.Domain.OrderItemAddon", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -411,7 +411,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("OrderItemAddon");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.OrderStatusChange", b =>
+        modelBuilder.Entity("MenuD.Domain.OrderStatusChange", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -444,7 +444,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("OrderStatusChanges");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Product", b =>
+        modelBuilder.Entity("MenuD.Domain.Product", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -492,7 +492,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("Products");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.ProductAddon", b =>
+        modelBuilder.Entity("MenuD.Domain.ProductAddon", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -523,7 +523,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("ProductAddons");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.ProductIngredient", b =>
+        modelBuilder.Entity("MenuD.Domain.ProductIngredient", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -544,7 +544,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("ProductIngredients");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Store", b =>
+        modelBuilder.Entity("MenuD.Domain.Store", b =>
             {
                 b.Property<Guid>("Id")
                     .ValueGeneratedOnAdd()
@@ -670,7 +670,7 @@ partial class _20261218180906_PlanosDasLojas
                 b.ToTable("Stores");
             });
 
-        modelBuilder.Entity("SeuMenu.Infrastructure.Data.ApplicationUser", b =>
+        modelBuilder.Entity("MenuD.Infrastructure.Data.ApplicationUser", b =>
             {
                 b.Property<string>("Id")
                     .HasColumnType("text");
@@ -755,7 +755,7 @@ partial class _20261218180906_PlanosDasLojas
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
             {
-                b.HasOne("SeuMenu.Infrastructure.Data.ApplicationUser", null)
+                b.HasOne("MenuD.Infrastructure.Data.ApplicationUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
@@ -764,7 +764,7 @@ partial class _20261218180906_PlanosDasLojas
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<string>", b =>
             {
-                b.HasOne("SeuMenu.Infrastructure.Data.ApplicationUser", null)
+                b.HasOne("MenuD.Infrastructure.Data.ApplicationUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
@@ -779,7 +779,7 @@ partial class _20261218180906_PlanosDasLojas
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
-                b.HasOne("SeuMenu.Infrastructure.Data.ApplicationUser", null)
+                b.HasOne("MenuD.Infrastructure.Data.ApplicationUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
@@ -788,51 +788,51 @@ partial class _20261218180906_PlanosDasLojas
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
             {
-                b.HasOne("SeuMenu.Infrastructure.Data.ApplicationUser", null)
+                b.HasOne("MenuD.Infrastructure.Data.ApplicationUser", null)
                     .WithMany()
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Category", b =>
+        modelBuilder.Entity("MenuD.Domain.Category", b =>
             {
-                b.HasOne("SeuMenu.Domain.Store", null)
+                b.HasOne("MenuD.Domain.Store", null)
                     .WithMany("Categories")
                     .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.LoyaltyStamp", b =>
+        modelBuilder.Entity("MenuD.Domain.LoyaltyStamp", b =>
             {
-                b.HasOne("SeuMenu.Domain.Customer", null)
+                b.HasOne("MenuD.Domain.Customer", null)
                     .WithMany()
                     .HasForeignKey("CustomerId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
-                b.HasOne("SeuMenu.Domain.Store", null)
+                b.HasOne("MenuD.Domain.Store", null)
                     .WithMany()
                     .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Order", b =>
+        modelBuilder.Entity("MenuD.Domain.Order", b =>
             {
-                b.HasOne("SeuMenu.Domain.Customer", null)
+                b.HasOne("MenuD.Domain.Customer", null)
                     .WithMany()
                     .HasForeignKey("CustomerId")
                     .OnDelete(DeleteBehavior.SetNull);
 
-                b.HasOne("SeuMenu.Domain.Store", null)
+                b.HasOne("MenuD.Domain.Store", null)
                     .WithMany()
                     .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
 
-                b.OwnsOne("SeuMenu.Domain.DeliveryAddress", "Address", b1 =>
+                b.OwnsOne("MenuD.Domain.DeliveryAddress", "Address", b1 =>
                     {
                         b1.Property<Guid>("OrderId")
                             .HasColumnType("uuid");
@@ -875,42 +875,42 @@ partial class _20261218180906_PlanosDasLojas
                 b.Navigation("Address");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.OrderItem", b =>
+        modelBuilder.Entity("MenuD.Domain.OrderItem", b =>
             {
-                b.HasOne("SeuMenu.Domain.Order", null)
+                b.HasOne("MenuD.Domain.Order", null)
                     .WithMany("Items")
                     .HasForeignKey("OrderId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.OrderItemAddon", b =>
+        modelBuilder.Entity("MenuD.Domain.OrderItemAddon", b =>
             {
-                b.HasOne("SeuMenu.Domain.OrderItem", null)
+                b.HasOne("MenuD.Domain.OrderItem", null)
                     .WithMany("Addons")
                     .HasForeignKey("OrderItemId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.OrderStatusChange", b =>
+        modelBuilder.Entity("MenuD.Domain.OrderStatusChange", b =>
             {
-                b.HasOne("SeuMenu.Domain.Order", null)
+                b.HasOne("MenuD.Domain.Order", null)
                     .WithMany("StatusHistory")
                     .HasForeignKey("OrderId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Product", b =>
+        modelBuilder.Entity("MenuD.Domain.Product", b =>
             {
-                b.HasOne("SeuMenu.Domain.Category", "Category")
+                b.HasOne("MenuD.Domain.Category", "Category")
                     .WithMany("Products")
                     .HasForeignKey("CategoryId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.HasOne("SeuMenu.Domain.Store", null)
+                b.HasOne("MenuD.Domain.Store", null)
                     .WithMany()
                     .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Cascade)
@@ -919,27 +919,27 @@ partial class _20261218180906_PlanosDasLojas
                 b.Navigation("Category");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.ProductAddon", b =>
+        modelBuilder.Entity("MenuD.Domain.ProductAddon", b =>
             {
-                b.HasOne("SeuMenu.Domain.Product", null)
+                b.HasOne("MenuD.Domain.Product", null)
                     .WithMany("Addons")
                     .HasForeignKey("ProductId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.ProductIngredient", b =>
+        modelBuilder.Entity("MenuD.Domain.ProductIngredient", b =>
             {
-                b.HasOne("SeuMenu.Domain.Product", null)
+                b.HasOne("MenuD.Domain.Product", null)
                     .WithMany("Ingredients")
                     .HasForeignKey("ProductId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
-        modelBuilder.Entity("SeuMenu.Infrastructure.Data.ApplicationUser", b =>
+        modelBuilder.Entity("MenuD.Infrastructure.Data.ApplicationUser", b =>
             {
-                b.HasOne("SeuMenu.Domain.Store", "Store")
+                b.HasOne("MenuD.Domain.Store", "Store")
                     .WithMany()
                     .HasForeignKey("StoreId")
                     .OnDelete(DeleteBehavior.Restrict);
@@ -947,31 +947,31 @@ partial class _20261218180906_PlanosDasLojas
                 b.Navigation("Store");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Category", b =>
+        modelBuilder.Entity("MenuD.Domain.Category", b =>
             {
                 b.Navigation("Products");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Order", b =>
+        modelBuilder.Entity("MenuD.Domain.Order", b =>
             {
                 b.Navigation("Items");
 
                 b.Navigation("StatusHistory");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.OrderItem", b =>
+        modelBuilder.Entity("MenuD.Domain.OrderItem", b =>
             {
                 b.Navigation("Addons");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Product", b =>
+        modelBuilder.Entity("MenuD.Domain.Product", b =>
             {
                 b.Navigation("Addons");
 
                 b.Navigation("Ingredients");
             });
 
-        modelBuilder.Entity("SeuMenu.Domain.Store", b =>
+        modelBuilder.Entity("MenuD.Domain.Store", b =>
             {
                 b.Navigation("Categories");
             });

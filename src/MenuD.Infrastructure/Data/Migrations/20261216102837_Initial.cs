@@ -5,7 +5,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace SeuMenu.Infrastructure.Data.Migrations;
+namespace MenuD.Infrastructure.Data.Migrations;
 
 /// <inheritdoc />
 public partial class _20261216102837_Initial : Migration

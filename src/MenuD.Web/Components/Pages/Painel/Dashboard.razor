@@ -26,7 +26,12 @@
             <div class="flex-grow-1" style="min-width:0">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h1 class="page-title">@store.Name</h1>
-                    <span class="status-toggle @(store.IsOpen ? "open" : "closed")"><span class="dot"></span>@(store.IsOpen ? "Aberta" : "Fechada")</span>
+                    @{ var openNow = store.IsOpenAt(DateTimeOffset.UtcNow); }
+                    <span class="status-toggle @(openNow ? "open" : "closed")"><span class="dot"></span>@(openNow ? "Aberta" : store.IsOpen ? "Fechada · fora do horário" : "Fechada")</span>
+                    @if (store.UseSchedule && store.IsOpen && !openNow && StoreHours.NextOpeningText(store.OpeningPeriods, DateTimeOffset.UtcNow) is { } next)
+                    {
+                        <span class="small text-muted">@next</span>
+                    }
                 </div>
                 <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
                     <div class="link-box">
@@ -38,9 +43,10 @@
             </div>
             <div class="d-flex gap-2">
                 <a class="btn btn-primary" href="/painel/pedidos/novo"><Icon Name="plus" Size="16" /> Novo pedido</a>
-                <button class="btn @(store.IsOpen ? "btn-light" : "btn-outline-primary")" @onclick="ToggleOpen" disabled="@busy">
-                @(store.IsOpen ? "Fechar a loja" : "Abrir a loja")
-            </button>
+                <button class="btn @(store.IsOpen ? "btn-light" : "btn-outline-primary")" @onclick="ToggleOpen" disabled="@busy"
+                        title="@(store.UseSchedule ? "Com o horário automático, a loja só abre dentro do horário." : null)">
+                    @(store.IsOpen ? "Pausar pedidos" : "Voltar a receber pedidos")
+                </button>
             </div>
         </div>
     </div>
@@ -58,6 +64,8 @@
         <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/cardapio"><span class="tile-icon"><Icon Name="menu-book" Size="20" /></span><div><strong>Cardápio</strong><span>Produtos, fotos e estoque</span></div></a></div>
         <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/mesas"><span class="tile-icon"><Icon Name="hash" Size="20" /></span><div><strong>Mesas e QR codes</strong><span>Pedidos pela mesa</span></div></a></div>
         <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/loja"><span class="tile-icon"><Icon Name="store" Size="20" /></span><div><strong>Configurações</strong><span>Horário, entrega e pagamento</span></div></a></div>
+        <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/relatorios"><span class="tile-icon"><Icon Name="chart" Size="20" /></span><div><strong>Relatórios</strong><span>Vendas, mais vendidos e horários</span></div></a></div>
+        <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/cupons"><span class="tile-icon"><Icon Name="tag" Size="20" /></span><div><strong>Cupons</strong><span>Descontos e entrega grátis</span></div></a></div>
         <div class="col-md-6 col-xl-3"><a class="tile" href="/painel/plano"><span class="tile-icon"><Icon Name="wallet" Size="20" /></span><div><strong>Meu plano</strong><span>@Plans.Get(store.Plan).Name</span></div></a></div>
     </div>
 }
@@ -86,15 +94,14 @@
 
     private async Task Copy(string text)
     {
-        copied = await JS.TryInvokeAsync<bool>("seuMenu.copy", text);
+        copied = await JS.TryInvokeAsync<bool>("menuD.copy", text);
     }
 
     private async Task ToggleOpen()
     {
         busy = true;
         store!.IsOpen = !store.IsOpen;
-        var result = await Stores.SaveSettingsAsync(StoreId, store);
-        if (!result.Succeeded) store.IsOpen = !store.IsOpen;
+        await Stores.SetOpenAsync(StoreId, store.IsOpen);
         busy = false;
     }
 }

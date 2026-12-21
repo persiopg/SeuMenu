@@ -1,11 +1,11 @@
-using SeuMenu.Infrastructure.Storage;
+using MenuD.Infrastructure.Storage;
 using SkiaSharp;
 
-namespace SeuMenu.Tests;
+namespace MenuD.Tests;
 
 public sealed class ImageStorageTests : IDisposable
 {
-    private readonly string root = Path.Combine(Path.GetTempPath(), "seumenu-img-" + Guid.NewGuid().ToString("N"));
+    private readonly string root = Path.Combine(Path.GetTempPath(), "menu-d-img-" + Guid.NewGuid().ToString("N"));
     private readonly LocalImageStorage storage;
     private readonly Guid storeId = Guid.NewGuid();
 

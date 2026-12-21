@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 public static partial class Slugs
 {
@@ -9,8 +9,18 @@ public static partial class Slugs
     {
         "admin", "painel", "login", "logout", "uploads", "api", "lib", "error", "not-found",
         "conta", "account", "static", "assets", "_framework", "_content", "_blazor", "health",
-        "carteirinha", "privacidade", "termos", "signin-google",
+        "carteirinha", "privacidade", "termos", "signin-google", "cadastro", "planos",
     };
+
+    /// <summary>"Pizzaria do Zé!" → "pizzaria-do-ze". Sempre devolve algo válido (completa curto, corta longo).</summary>
+    public static string FromName(string? name)
+    {
+        var chars = TextSearch.Normalize(name).Select(c => char.IsAsciiLetterOrDigit(c) ? c : '-').ToArray();
+        var slug = string.Join('-', new string(chars).Split('-', StringSplitOptions.RemoveEmptyEntries));
+        if (slug.Length > 36) slug = slug[..36].TrimEnd('-');
+        if (slug.Length < 3 || Reserved.Contains(slug)) slug = slug.Length == 0 ? "loja" : $"loja-{slug}";
+        return slug;
+    }
 
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex Pattern();

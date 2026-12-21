@@ -28,17 +28,52 @@
     </div>
     <div class="col-8"><input class="form-control" placeholder="Rua" autocomplete="address-line1" @bind="Address.Street" /></div>
     <div class="col-4"><input class="form-control" placeholder="Nº" @bind="Address.Number" @ref="numberInput" /></div>
-    <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="Address.Neighborhood" /></div>
+    @if (Zones is { Count: > 0 })
+    {
+        <div class="col-6">
+            <select class="form-select" aria-label="Bairro" value="@SelectedZone" @onchange="OnZoneChanged">
+                <option value="">Bairro</option>
+                @foreach (var z in Zones)
+                {
+                    <option value="@z.Name">@z.Name · @(z.Fee > 0 ? Formatting.Money(z.Fee) : "grátis")</option>
+                }
+            </select>
+        </div>
+    }
+    else
+    {
+        <div class="col-6"><input class="form-control" placeholder="Bairro" @bind="Address.Neighborhood" /></div>
+    }
     <div class="col-6"><input class="form-control" placeholder="Complemento" @bind="Address.Complement" /></div>
     @if (ShowReference)
     {
         <div class="col-12"><input class="form-control" placeholder="Ponto de referência" @bind="Address.Reference" /></div>
+    }
+    @if (zoneMissing is not null)
+    {
+        <div class="col-12 small text-danger">A loja ainda não entrega no bairro @zoneMissing. Se for perto de um bairro da lista, escolha-o ou fale com a loja.</div>
     }
 </div>
 
 @code {
     [Parameter, EditorRequired] public DeliveryAddress Address { get; set; } = new();
     [Parameter] public bool ShowReference { get; set; }
+    /// <summary>Bairros atendidos pela loja. Com bairros, o campo vira uma lista.</summary>
+    [Parameter] public IReadOnlyList<DeliveryZone>? Zones { get; set; }
+    /// <summary>Avisa a página quando o bairro muda (a taxa de entrega muda junto).</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    /// <summary>Bairro que veio do CEP e não está na lista.</summary>
+    private string? zoneMissing;
+
+    private string SelectedZone => Zones?.FirstOrDefault(z => TextSearch.Normalize(z.Name) == TextSearch.Normalize(Address.Neighborhood))?.Name ?? "";
+
+    private Task OnZoneChanged(ChangeEventArgs e)
+    {
+        Address.Neighborhood = e.Value?.ToString() ?? "";
+        zoneMissing = null;
+        return Changed.InvokeAsync();
+    }
 
     private ElementReference numberInput;
     private CepStatus? status;
@@ -83,7 +118,21 @@
 
         // CEP de cidade pequena pode vir sem rua/bairro: só preenche o que veio.
         if (result.Street is not null) Address.Street = result.Street;
-        if (result.Neighborhood is not null) Address.Neighborhood = result.Neighborhood;
+        if (result.Neighborhood is not null)
+        {
+            if (Zones is not { Count: > 0 }) Address.Neighborhood = result.Neighborhood;
+            else if (Zones.FirstOrDefault(z => TextSearch.Normalize(z.Name) == TextSearch.Normalize(result.Neighborhood)) is { } zone)
+            {
+                Address.Neighborhood = zone.Name;
+                zoneMissing = null;
+            }
+            else
+            {
+                Address.Neighborhood = "";
+                zoneMissing = result.Neighborhood;
+            }
+            await Changed.InvokeAsync();
+        }
         StateHasChanged();
         if (result.Street is not null)
         {

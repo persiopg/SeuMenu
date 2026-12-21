@@ -1,4 +1,4 @@
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 public abstract class Entity
 {
@@ -31,6 +31,8 @@ public enum OrderStatus
     Confirmed = 1,
     Completed = 2,
     Canceled = 3,
+    /// <summary>Pronto: saiu para entrega, pronto para retirar ou servido. Fica entre Confirmado e Concluído.</summary>
+    Ready = 4,
 }
 
 /// <summary>A "lojinha" (tenant). Identidade visual só o super admin altera.</summary>
@@ -56,8 +58,15 @@ public class Store : Entity
     /// <summary>Somente dígitos, com DDI. Ex.: 5511999999999.</summary>
     public string WhatsAppNumber { get; set; } = "";
     public string? Address { get; set; }
+    /// <summary>Horário em texto livre (usado quando o horário automático está desligado).</summary>
     public string? OpeningHours { get; set; }
+    /// <summary>Chave geral "recebendo pedidos". Com o horário automático, a loja só abre dentro dos horários E com esta chave ligada.</summary>
     public bool IsOpen { get; set; } = true;
+    /// <summary>Abre e fecha sozinha conforme <see cref="OpeningPeriods"/>.</summary>
+    public bool UseSchedule { get; set; }
+    public List<StoreOpeningPeriod> OpeningPeriods { get; set; } = [];
+    /// <summary>Taxa por bairro. Vazio = taxa única (<see cref="DeliveryFee"/>) para qualquer endereço.</summary>
+    public List<DeliveryZone> DeliveryZones { get; set; } = [];
     public bool AcceptsDelivery { get; set; } = true;
     public bool AcceptsPickup { get; set; } = true;
     /// <summary>Aceita pedidos feitos pela mesa (QR code), em /{slug}/mesa/{n}.</summary>
@@ -94,6 +103,39 @@ public class Store : Entity
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public List<Category> Categories { get; set; } = [];
+
+    /// <summary>A loja recebe pedidos online agora? (chave ligada e, com horário automático, dentro do horário)</summary>
+    public bool IsOpenAt(DateTimeOffset now) => IsOpen && (!UseSchedule || StoreHours.IsWithin(OpeningPeriods, now));
+
+    /// <summary>Taxa de entrega para o bairro. Sem bairros cadastrados, vale a taxa única. Null = não entrega neste bairro.</summary>
+    public decimal? DeliveryFeeFor(string? neighborhood) =>
+        DeliveryZones.Count == 0 ? DeliveryFee : FindZone(neighborhood)?.Fee;
+
+    public DeliveryZone? FindZone(string? neighborhood)
+    {
+        var key = TextSearch.Normalize(neighborhood);
+        return key.Length == 0 ? null : DeliveryZones.FirstOrDefault(z => TextSearch.Normalize(z.Name) == key);
+    }
+
+    /// <summary>Menor taxa (para mostrar "Entrega a partir de").</summary>
+    public decimal MinDeliveryFee => DeliveryZones.Count == 0 ? DeliveryFee : DeliveryZones.Min(z => z.Fee);
+}
+
+/// <summary>Bairro atendido, com a taxa de entrega dele.</summary>
+public class DeliveryZone : Entity
+{
+    public Guid StoreId { get; set; }
+    public string Name { get; set; } = "";
+    public decimal Fee { get; set; }
+}
+
+/// <summary>Como cobrar o meio a meio.</summary>
+public enum HalfPricing
+{
+    /// <summary>Cobra o sabor mais caro (o mais comum).</summary>
+    Highest = 0,
+    /// <summary>Cobra a média dos dois sabores.</summary>
+    Average = 1,
 }
 
 public class Category : Entity
@@ -102,8 +144,17 @@ public class Category : Entity
     public string Name { get; set; } = "";
     public int SortOrder { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Permite montar meio a meio (2 sabores) com produtos desta categoria.</summary>
+    public bool AllowsHalf { get; set; }
+    public HalfPricing HalfPricing { get; set; }
 
     public List<Product> Products { get; set; } = [];
+
+    /// <summary>Preço da unidade meio a meio, a partir do preço de cada sabor.</summary>
+    public static decimal HalfPrice(decimal first, decimal second, HalfPricing pricing) =>
+        pricing == HalfPricing.Average
+            ? Math.Round((first + second) / 2m, 2, MidpointRounding.AwayFromZero)
+            : Math.Max(first, second);
 }
 
 public class Product : Entity
@@ -125,8 +176,28 @@ public class Product : Entity
     public List<ProductAddon> Addons { get; set; } = [];
     /// <summary>Ingredientes que o cliente pode remover (ex.: cebola).</summary>
     public List<ProductIngredient> Ingredients { get; set; } = [];
+    /// <summary>Tamanhos (ex.: P, M, G). Com tamanhos, o cliente escolhe um e vale o preço do tamanho.</summary>
+    public List<ProductSize> Sizes { get; set; } = [];
 
     public bool IsAvailable => IsActive && (StockQuantity is null || StockQuantity > 0);
+    public bool HasSizes => Sizes.Count > 0;
+    /// <summary>Menor preço (para mostrar "a partir de").</summary>
+    public decimal MinPrice => HasSizes ? Sizes.Min(s => s.Price) : Price;
+
+    /// <summary>Preço no tamanho com este nome (sem tamanhos: o preço normal, se não pediram tamanho). Null = não tem.</summary>
+    public decimal? PriceForSize(string? sizeName)
+    {
+        if (!HasSizes) return string.IsNullOrEmpty(sizeName) ? Price : null;
+        return Sizes.FirstOrDefault(s => string.Equals(s.Name.Trim(), sizeName?.Trim(), StringComparison.OrdinalIgnoreCase))?.Price;
+    }
+}
+
+public class ProductSize : Entity
+{
+    public Guid ProductId { get; set; }
+    public string Name { get; set; } = "";
+    public decimal Price { get; set; }
+    public int SortOrder { get; set; }
 }
 
 public class ProductAddon : Entity

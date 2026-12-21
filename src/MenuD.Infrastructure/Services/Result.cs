@@ -1,4 +1,4 @@
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 public record Result<T>(T? Value, IReadOnlyList<string> Errors)
 {

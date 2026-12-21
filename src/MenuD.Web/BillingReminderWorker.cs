@@ -1,7 +1,7 @@
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Services;
+using MenuD.Domain;
+using MenuD.Infrastructure.Services;
 
-namespace SeuMenu.Web;
+namespace MenuD.Web;
 
 /// <summary>De tempos em tempos, em horário comercial, envia os avisos de mensalidade que faltam.</summary>
 public class BillingReminderWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<BillingReminderWorker> logger) : BackgroundService

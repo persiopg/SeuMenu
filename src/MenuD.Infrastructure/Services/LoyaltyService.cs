@@ -1,9 +1,9 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Domain;
+using MenuD.Infrastructure.Data;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 /// <summary>Situação da carteirinha de um cliente numa loja. Só o primeiro nome: a loja não vê outros dados.</summary>
 public record LoyaltyCard(Guid CustomerId, string FirstName, int Stamps, int Required, string Reward)

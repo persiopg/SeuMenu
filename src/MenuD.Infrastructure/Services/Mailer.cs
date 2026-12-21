@@ -3,7 +3,7 @@ using System.Net.Mail;
 using System.Net.Mime;
 using System.Text;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 /// <summary>Conta de e-mail que envia os avisos (seção "Email" da configuração; a senha fica em secret/variável de ambiente).</summary>
 public class EmailOptions

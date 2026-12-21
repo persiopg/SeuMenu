@@ -2,11 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using SeuMenu.Infrastructure.Data;
-using SeuMenu.Infrastructure.Services;
-using SeuMenu.Infrastructure.Storage;
+using MenuD.Infrastructure.Data;
+using MenuD.Infrastructure.Services;
+using MenuD.Infrastructure.Storage;
 
-namespace SeuMenu.Infrastructure;
+namespace MenuD.Infrastructure;
 
 public static class DependencyInjection
 {
@@ -25,6 +25,9 @@ public static class DependencyInjection
         services.AddScoped<UserAdminService>();
         services.AddScoped<LoyaltyService>();
         services.AddScoped<BillingService>();
+        services.AddScoped<CouponService>();
+        services.AddScoped<ReportService>();
+        services.AddScoped<SignupService>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton(config.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions());
         services.AddSingleton<IMailer, SmtpMailer>();

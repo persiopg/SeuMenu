@@ -30,7 +30,14 @@ else
                     </div>
                     <div class="col-md-4">
                         <label class="form-label" for="price">Preço</label>
-                        <MoneyInput id="price" @bind-Value="product.Price" />
+                        @if (product.Sizes.Count > 0)
+                        {
+                            <div class="form-control bg-light text-muted" id="price">Pelo tamanho</div>
+                        }
+                        else
+                        {
+                            <MoneyInput id="price" @bind-Value="product.Price" />
+                        }
                     </div>
                     <div class="col-12">
                         <label class="form-label">Descrição</label>
@@ -86,6 +93,24 @@ else
         </div>
 
         <div class="col-lg-5">
+            <div class="section-card">
+                <h2 class="card-title-sm">Tamanhos</h2>
+                <p class="card-hint">Opcional. Ex.: Broto, Média, Grande. Com tamanhos, o cliente escolhe um e paga o preço dele.</p>
+                @foreach (var s in product.Sizes)
+                {
+                    <div class="row g-2 align-items-center mb-2">
+                        <div class="col"><input class="form-control form-control-sm" placeholder="Nome (ex.: Grande)" maxlength="40" aria-label="Nome do tamanho" @bind="s.Name" /></div>
+                        <div class="col-4"><MoneyInput Small="true" aria-label="Preço do tamanho" @bind-Value="s.Price" /></div>
+                        <div class="col-auto"><button class="btn btn-sm btn-icon btn-ghost-danger" title="Remover" @onclick="() => product.Sizes.Remove(s)"><Icon Name="x" Size="14" /></button></div>
+                    </div>
+                }
+                <button class="btn btn-sm btn-light" @onclick="AddSize">+ Tamanho</button>
+                @if (product.Sizes.Count > 0 && categories.FirstOrDefault(c => c.Id == product.CategoryId) is { AllowsHalf: true })
+                {
+                    <div class="form-text mt-2">Meio a meio: use os mesmos nomes de tamanho nos outros sabores da categoria.</div>
+                }
+            </div>
+
             <div class="section-card">
                 <h2 class="card-title-sm">Adicionais</h2>
                 <p class="card-hint">Itens extras pagos que o cliente pode incluir (ex.: bacon, queijo extra).</p>
@@ -150,6 +175,13 @@ else
             if (product is null) { Nav.NotFound(); return; }
             originalImage = product.ImagePath;
         }
+    }
+
+    private void AddSize()
+    {
+        // O primeiro tamanho já vem com o preço atual, para não começar do zero.
+        var price = product!.Sizes.Count == 0 ? product.Price : product.Sizes[^1].Price;
+        product.Sizes.Add(new ProductSize { ProductId = product.Id, Price = price });
     }
 
     private async Task UploadImage(InputFileChangeEventArgs e)

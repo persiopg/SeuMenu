@@ -1,6 +1,6 @@
 # Menu-D
 
-Site: https://menu-d.com.br (no código e no repositório, o projeto mantém o nome interno `SeuMenu`)
+Site: https://menu-d.com.br (no código, os projetos usam `MenuD`, já que C# não aceita hífen em nomes)
 
 Plataforma white-label de cardápio digital: o cliente monta o pedido e ele chega pronto no WhatsApp da loja.
 
@@ -14,18 +14,18 @@ Plataforma white-label de cardápio digital: o cliente monta o pedido e ele cheg
 .NET 11 · Blazor (SSR + Interactive Server) · EF Core 11 + PostgreSQL · ASP.NET Identity
 
 ```
-src/SeuMenu.Domain          entidades, cálculo de total, mensagem do WhatsApp
-src/SeuMenu.Infrastructure  DbContext, migrations, serviços, upload de imagens, seed
-src/SeuMenu.Web             páginas Blazor (admin, painel, cardápio), login
-tests/SeuMenu.Tests         unitários + integração (banco em memória)
+src/MenuD.Domain          entidades, cálculo de total, mensagem do WhatsApp
+src/MenuD.Infrastructure  DbContext, migrations, serviços, upload de imagens, seed
+src/MenuD.Web             páginas Blazor (admin, painel, cardápio), login
+tests/MenuD.Tests         unitários + integração (banco em memória)
 ```
 
 ## Rodando localmente
 1. Tenha um PostgreSQL (local, ou gratuito no Neon/Supabase) e ajuste `ConnectionStrings:Default`
-   em `src/SeuMenu.Web/appsettings.json` (ou `dotnet user-secrets`).
-2. `dotnet run --project src/SeuMenu.Web` (as migrations são aplicadas sozinhas na subida).
+   em `src/MenuD.Web/appsettings.json` (ou `dotnet user-secrets`).
+2. `dotnet run --project src/MenuD.Web` (as migrations são aplicadas sozinhas na subida).
 3. Em Development são criados:
-   - SuperAdmin: `admin@seumenu.com` / `Admin@12345`
+   - SuperAdmin: `admin@menu-d.com.br` / `Admin@12345`
    - Loja demo `/zabala` com o lojista `lojista@zabala.com` / `Zabala@123`
 
 Testes: `dotnet test`
@@ -36,14 +36,14 @@ O cliente entra em `/carteirinha` com o Google. Para ligar o login de verdade, c
 `https://menu-d.com.br/signin-google` (local: `http://localhost:5054/signin-google`), e guarde:
 
 ```
-dotnet user-secrets set "Authentication:Google:ClientId" "..." --project src/SeuMenu.Web
-dotnet user-secrets set "Authentication:Google:ClientSecret" "..." --project src/SeuMenu.Web
+dotnet user-secrets set "Authentication:Google:ClientId" "..." --project src/MenuD.Web
+dotnet user-secrets set "Authentication:Google:ClientSecret" "..." --project src/MenuD.Web
 ```
 
 Sem isso, em Development o botão "Entrar com Google" entra como **Cliente Teste** (para testar);
 em produção o login fica indisponível.
 
-Nova migration: `dotnet ef migrations add Nome -p src/SeuMenu.Infrastructure -s src/SeuMenu.Web -o Data/Migrations`
+Nova migration: `dotnet ef migrations add Nome -p src/MenuD.Infrastructure -s src/MenuD.Web -o Data/Migrations`
 
 ## Publicando em uma VPS
 Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL + HTTPS automático).
@@ -52,11 +52,18 @@ Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL +
 - Preços e estoque **sempre** recalculados no servidor; o navegador só manda IDs e quantidades.
 - O pedido desconta estoque na hora; cancelar no painel devolve.
 - Nome, slug, logo, cores e plano só o SuperAdmin altera.
-- Planos (preços e limites) ficam em `src/SeuMenu.Domain/Plans.cs`. O limite de produtos conta só os visíveis; mesa e fidelidade são travadas no servidor.
-- Mensalidade: paga por Pix na conta do Menu-D e confirmada à mão em `/admin/lojistas` (botão Recebi). Com mais de 7 dias de atraso a loja para de receber pedidos; loja sem vencimento nunca é pausada. Regras em `src/SeuMenu.Domain/Billing.cs`, e-mails em [docs/email.md](docs/email.md).
+- Planos (preços e limites) ficam em `src/MenuD.Domain/Plans.cs`. O limite de produtos conta só os visíveis; mesa e fidelidade são travadas no servidor.
+- Mensalidade: paga por Pix na conta do Menu-D e confirmada à mão em `/admin/lojistas` (botão Recebi). Com mais de 7 dias de atraso a loja para de receber pedidos; loja sem vencimento nunca é pausada. Regras em `src/MenuD.Domain/Billing.cs`, e-mails em [docs/email.md](docs/email.md).
 - Imagens enviadas são otimizadas no servidor (SkiaSharp): viram WebP, sem metadados, com no máximo 512px (logo) ou 1200px (produto). Limites em `Storage` no appsettings.
 - Carteirinha: o selo entra só quando o pedido é **concluído**; cancelar um pedido com prêmio devolve os selos.
   Para parar o programa, a loja marca um encerramento com prazo: ele vale até a data e quem tem selos é avisado na carteirinha (o cardápio mostra só a data e o atalho para ela).
   A loja não vê dados do cliente (só o primeiro nome). O cliente pode excluir a conta em `/carteirinha` (LGPD).
 - A Política de Privacidade (`/privacidade`) é um **rascunho**: revisar com advogado antes de publicar.
+- Cadastro pelo site (`/cadastro`): cria a loja e o login do lojista, com `Billing.TrialDays` (7) dias até o primeiro vencimento. O admin recebe e-mail se o e-mail estiver configurado.
+- Horário automático: a loja só recebe pedidos online dentro dos horários (Brasília) **e** com a chave "Recebendo pedidos" ligada. Fechar depois da meia-noite vale (18:00 às 02:00). O balcão ignora o horário.
+- Taxa por bairro: com bairros cadastrados, o cliente escolhe numa lista e só há entrega nos bairros da lista (comparação sem acento/maiúscula). Sem bairros, vale a taxa única.
+- Tamanhos: com tamanhos, o cliente escolhe um e vale o preço dele. Meio a meio: ligado por categoria, cobra o mais caro ou a média; o segundo sabor precisa ter o mesmo tamanho. O estoque desconta só do primeiro sabor.
+- Cupons: porcentagem ou valor (sobre os produtos) ou entrega grátis; mínimo, validade, limite de usos e "1 por telefone". Cancelar o pedido devolve o uso.
+- Status do pedido: Recebido → Em preparo → Pronto (saiu para entrega / pronto para retirar) → Concluído. O cliente acompanha em `/{slug}/pedido/{id}` (link vai na mensagem do WhatsApp).
+- Painel: aviso sonoro de pedido novo em qualquer tela (o navegador só toca som depois de um clique na página), comanda para impressora de 80 mm em `/painel/pedidos/{id}/imprimir` e relatórios em `/painel/relatorios`.
 - Em produção, defina `SuperAdmin:Email`/`SuperAdmin:Password` por variável de ambiente/secret.

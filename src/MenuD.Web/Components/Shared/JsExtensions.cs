@@ -1,6 +1,6 @@
 using Microsoft.JSInterop;
 
-namespace SeuMenu.Web.Components.Shared;
+namespace MenuD.Web.Components.Shared;
 
 /// <summary>Chamadas JS tolerantes a desconexão do circuito (usuário fechou a aba etc.).</summary>
 public static class JsExtensions

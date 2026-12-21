@@ -7,20 +7,20 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using SeuMenu.Infrastructure.Data;
-using SeuMenu.Infrastructure.Services;
+using MenuD.Infrastructure.Data;
+using MenuD.Infrastructure.Services;
 
-namespace SeuMenu.Tests;
+namespace MenuD.Tests;
 
 /// <summary>Sobe o site de verdade (com banco em memória e loja demo) e testa as rotas principais.</summary>
-public class SeuMenuFactory : WebApplicationFactory<Program>
+public class MenuDFactory : WebApplicationFactory<Program>
 {
     private readonly string dbName = Guid.NewGuid().ToString();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
-        builder.UseSetting("Storage:RootPath", Path.Combine(Path.GetTempPath(), "seumenu-tests"));
+        builder.UseSetting("Storage:RootPath", Path.Combine(Path.GetTempPath(), "menu-d-tests"));
         // Os testes não usam o Google de verdade, mesmo que a máquina tenha as chaves no user-secrets.
         builder.UseSetting("Authentication:Google:ClientId", "");
         builder.UseSetting("Authentication:Google:ClientSecret", "");
@@ -38,7 +38,7 @@ public class SeuMenuFactory : WebApplicationFactory<Program>
     }
 }
 
-public class WebAppTests(SeuMenuFactory factory) : IClassFixture<SeuMenuFactory>
+public class WebAppTests(MenuDFactory factory) : IClassFixture<MenuDFactory>
 {
     private HttpClient Client() => factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
@@ -92,7 +92,7 @@ public class WebAppTests(SeuMenuFactory factory) : IClassFixture<SeuMenuFactory>
     public async Task Super_admin_logs_in_and_lists_stores()
     {
         var client = Client();
-        var login = await LoginAsync(client, "admin@seumenu.com", "Admin@12345");
+        var login = await LoginAsync(client, "admin@menu-d.com.br", "Admin@12345");
         Assert.Equal("/admin", new Uri(client.BaseAddress!, login.Headers.Location!).AbsolutePath);
 
         var admin = await client.GetAsync("/admin");

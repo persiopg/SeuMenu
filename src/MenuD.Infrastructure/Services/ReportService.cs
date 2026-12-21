@@ -1,0 +1,76 @@
+using MenuD.Domain;
+
+namespace MenuD.Infrastructure.Services;
+
+public record ProductSales(string Name, int Quantity, decimal Revenue);
+public record DaySales(DateOnly Day, int Orders, decimal Revenue);
+public record ChannelSales(string Channel, int Orders, decimal Revenue);
+
+/// <summary>Resumo de vendas de um período. Pedidos cancelados ficam de fora (só contados à parte).</summary>
+public record SalesReport(
+    DateOnly From, DateOnly To,
+    int Orders, decimal Revenue, decimal AverageTicket, int Canceled, decimal Discounts, decimal DeliveryFees,
+    IReadOnlyList<DaySales> ByDay,
+    IReadOnlyList<int> OrdersByHour,
+    IReadOnlyList<int> OrdersByWeekday,
+    IReadOnlyList<ProductSales> TopProducts,
+    IReadOnlyList<ChannelSales> Channels);
+
+public class ReportService(OrderService orders)
+{
+    public const int MaxDays = 366;
+
+    /// <param name="from">Primeiro dia (horário de Brasília).</param>
+    /// <param name="to">Último dia, incluído.</param>
+    public async Task<SalesReport> GetAsync(Guid storeId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        if (to < from) (from, to) = (to, from);
+        if (to.DayNumber - from.DayNumber >= MaxDays) from = to.AddDays(-(MaxDays - 1));
+        var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
+        var list = await orders.ListBetweenAsync(storeId, start.ToUniversalTime(), end.ToUniversalTime(), ct);
+        return Build(list, from, to);
+    }
+
+    public static SalesReport Build(IReadOnlyCollection<Order> all, DateOnly from, DateOnly to)
+    {
+        var valid = all.Where(o => o.Status != OrderStatus.Canceled).ToList();
+        var revenue = valid.Sum(o => o.Total);
+
+        var byDay = new List<DaySales>();
+        for (var d = from; d <= to; d = d.AddDays(1))
+        {
+            var day = valid.Where(o => Billing.Today(o.CreatedAt) == d).ToList();
+            byDay.Add(new DaySales(d, day.Count, day.Sum(o => o.Total)));
+        }
+
+        var hours = new int[24];
+        var weekdays = new int[7]; // segunda = 0
+        foreach (var o in valid)
+        {
+            var local = Billing.BrazilTime(o.CreatedAt);
+            hours[local.Hour]++;
+            weekdays[((int)local.DayOfWeek + 6) % 7]++;
+        }
+
+        var top = valid.SelectMany(o => o.Items)
+            .GroupBy(i => i.ProductName)
+            .Select(g => new ProductSales(g.Key, g.Sum(i => i.Quantity), g.Sum(i => i.LineTotal)))
+            .OrderByDescending(p => p.Quantity).ThenByDescending(p => p.Revenue)
+            .Take(10).ToList();
+
+        var channels = valid
+            .GroupBy(o => o.Origin == OrderOrigin.Counter ? "Balcão (painel)" : o.Fulfillment switch
+            {
+                FulfillmentType.Delivery => "Entrega",
+                FulfillmentType.Pickup => "Retirada",
+                _ => "Mesa",
+            })
+            .Select(g => new ChannelSales(g.Key, g.Count(), g.Sum(o => o.Total)))
+            .OrderByDescending(c => c.Revenue).ToList();
+
+        return new SalesReport(from, to, valid.Count, revenue, valid.Count == 0 ? 0 : Math.Round(revenue / valid.Count, 2),
+            all.Count - valid.Count, valid.Sum(o => o.Discount), valid.Sum(o => o.DeliveryFee),
+            byDay, hours, weekdays, top, channels);
+    }
+}

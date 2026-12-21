@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using SeuMenu.Domain;
+using MenuD.Domain;
 
-namespace SeuMenu.Infrastructure.Data;
+namespace MenuD.Infrastructure.Data;
 
 public static class DbSeeder
 {

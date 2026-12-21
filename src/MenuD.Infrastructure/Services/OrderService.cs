@@ -1,13 +1,17 @@
 using Microsoft.EntityFrameworkCore;
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Domain;
+using MenuD.Infrastructure.Data;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 /// <summary>Linha do carrinho enviada pelo navegador. Só IDs e quantidades: preços vêm do banco.</summary>
 public class CartLine
 {
     public Guid ProductId { get; set; }
+    /// <summary>Tamanho escolhido (obrigatório se o produto tem tamanhos).</summary>
+    public Guid? SizeId { get; set; }
+    /// <summary>Meio a meio: o segundo sabor (outro produto da mesma categoria).</summary>
+    public Guid? SecondFlavorId { get; set; }
     public int Quantity { get; set; } = 1;
     public string? Notes { get; set; }
     public List<Guid> RemovedIngredientIds { get; set; } = [];
@@ -37,9 +41,17 @@ public class PlaceOrderRequest
     public string? LoyaltyCode { get; set; }
     /// <summary>Usar o prêmio da carteirinha neste pedido.</summary>
     public bool UseReward { get; set; }
+    /// <summary>Cupom de desconto digitado pelo cliente.</summary>
+    public string? CouponCode { get; set; }
 }
 
 public record PlacedOrder(Order Order, string WhatsAppUrl);
+
+/// <summary>Pedido visto pelo cliente na página de acompanhamento.</summary>
+public record TrackedOrder(Order Order, string StoreName, string StoreSlug, string? LogoPath, string PrimaryColor, string WhatsAppNumber);
+
+/// <summary>Para o aviso de pedido novo no painel.</summary>
+public record OrderAlertState(int LastOnlineNumber, int Waiting);
 
 public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null)
 {
@@ -51,7 +63,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
     public Task<Result<PlacedOrder>> PlaceOrderAsync(string slug, PlaceOrderRequest request, CancellationToken ct = default)
     {
         var normalized = slug.Trim().ToLowerInvariant();
-        return WithRetry(() => TryPlaceOrderAsync(db => db.Stores.FirstOrDefaultAsync(s => s.Slug == normalized && s.IsActive, ct),
+        return WithRetry(() => TryPlaceOrderAsync(db => StoreService.WithRules(db.Stores).FirstOrDefaultAsync(s => s.Slug == normalized && s.IsActive, ct),
             request, OrderOrigin.Online, ct));
     }
 
@@ -62,7 +74,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
     public Task<Result<PlacedOrder>> PlaceCounterOrderAsync(Guid storeId, PlaceOrderRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(request.CustomerName)) request.CustomerName = "Balcão";
-        return WithRetry(() => TryPlaceOrderAsync(db => db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct),
+        return WithRetry(() => TryPlaceOrderAsync(db => StoreService.WithRules(db.Stores).FirstOrDefaultAsync(s => s.Id == storeId, ct),
             request, OrderOrigin.Counter, ct));
     }
 
@@ -92,9 +104,10 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         var counter = origin == OrderOrigin.Counter;
         var dineIn = req.Fulfillment == FulfillmentType.DineIn;
         var errors = new List<string>();
-        var suspended = Billing.IsSuspended(store, clock.GetUtcNow());
+        var now = clock.GetUtcNow();
+        var suspended = Billing.IsSuspended(store, now);
         if (counter && suspended) errors.Add("Os pedidos estão pausados por mensalidade em atraso. Veja Meu plano.");
-        if (!counter && (!store.IsOpen || suspended)) errors.Add("A loja está fechada no momento.");
+        if (!counter && (!store.IsOpenAt(now) || suspended)) errors.Add("A loja está fechada no momento.");
         if (req.Items.Count == 0) errors.Add(counter ? "Adicione ao menos um produto." : "Seu carrinho está vazio.");
         if (string.IsNullOrWhiteSpace(req.CustomerName)) errors.Add("Informe seu nome.");
         // Telefone obrigatório só quando é preciso falar com o cliente: entrega, ou retirada pedida online.
@@ -103,6 +116,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (phoneRequired ? phoneDigits < 10 : phoneDigits is > 0 and < 10) errors.Add("Informe um telefone válido com DDD.");
 
         // No balcão o atendente decide; as opções da loja (entrega/retirada/mesa) valem para o cardápio online.
+        var deliveryFee = 0m;
         if (req.Fulfillment == FulfillmentType.Delivery)
         {
             if (!counter && !store.AcceptsDelivery) errors.Add("Esta loja não faz entregas.");
@@ -111,6 +125,14 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
                 errors.Add("Informe rua, número e bairro para entrega.");
             else if (!string.IsNullOrWhiteSpace(req.Address.ZipCode) && DeliveryAddress.FormatZipCode(req.Address.ZipCode) is null)
                 errors.Add("CEP inválido: use 8 números (ex.: 14000-000).");
+            else if (store.DeliveryFeeFor(req.Address.Neighborhood) is { } fee)
+            {
+                deliveryFee = fee;
+                // Grava o bairro como a loja cadastrou (ex.: "centro" → "Centro").
+                if (store.FindZone(req.Address.Neighborhood) is { } zone) req.Address.Neighborhood = zone.Name;
+            }
+            else if (counter) deliveryFee = store.DeliveryFee; // no balcão o atendente combina com o cliente
+            else errors.Add($"Ainda não entregamos no bairro {req.Address.Neighborhood.Trim()}.");
         }
         else if (req.Fulfillment == FulfillmentType.Pickup)
         {
@@ -136,12 +158,18 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
 
         if (errors.Count > 0) return Result<PlacedOrder>.Fail(errors);
 
-        var productIds = req.Items.Select(i => i.ProductId).Distinct().ToList();
+        var productIds = req.Items.Select(i => i.ProductId)
+            .Concat(req.Items.Where(i => i.SecondFlavorId is not null).Select(i => i.SecondFlavorId!.Value))
+            .Distinct().ToList();
         var products = await db.Products
-            .Include(p => p.Addons).Include(p => p.Ingredients)
+            .Include(p => p.Addons).Include(p => p.Ingredients).Include(p => p.Sizes)
             .Where(p => p.StoreId == store.Id && productIds.Contains(p.Id))
             .AsSplitQuery()
             .ToDictionaryAsync(p => p.Id, ct);
+        var categoryIds = products.Values.Select(p => p.CategoryId).Distinct().ToList();
+        var categories = await db.Categories.AsNoTracking()
+            .Where(c => c.StoreId == store.Id && categoryIds.Contains(c.Id))
+            .ToDictionaryAsync(c => c.Id, ct);
 
         var order = new Order
         {
@@ -171,11 +199,55 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
                 continue;
             }
 
+            // Tamanho: obrigatório quando o produto tem tamanhos; o preço é o do tamanho.
+            ProductSize? size = null;
+            if (product.HasSizes)
+            {
+                size = product.Sizes.FirstOrDefault(s => s.Id == line.SizeId);
+                if (size is null)
+                {
+                    errors.Add($"Escolha o tamanho de {product.Name}.");
+                    continue;
+                }
+            }
+            else if (line.SizeId is not null)
+            {
+                errors.Add($"{product.Name} não tem tamanhos.");
+                continue;
+            }
+            var unitPrice = size?.Price ?? product.Price;
+
+            // Meio a meio: segundo sabor da mesma categoria, no mesmo tamanho.
+            Product? second = null;
+            if (line.SecondFlavorId is { } secondId && secondId != product.Id)
+            {
+                var category = categories.GetValueOrDefault(product.CategoryId);
+                if (category is not { AllowsHalf: true })
+                {
+                    errors.Add($"{product.Name} não pode ser meio a meio.");
+                    continue;
+                }
+                if (!products.TryGetValue(secondId, out second) || !second.IsAvailable || second.CategoryId != product.CategoryId)
+                {
+                    errors.Add($"O segundo sabor de {product.Name} não está mais disponível.");
+                    continue;
+                }
+                if (second.PriceForSize(size?.Name) is not { } secondPrice)
+                {
+                    errors.Add($"{second.Name} não tem o tamanho {size?.Name}.");
+                    continue;
+                }
+                unitPrice = Category.HalfPrice(unitPrice, secondPrice, category.HalfPricing);
+            }
+
             var item = new OrderItem
             {
                 ProductId = product.Id,
                 ProductName = product.Name,
-                UnitPrice = product.Price,
+                SizeName = size?.Name,
+                SecondFlavorId = second?.Id,
+                SecondFlavorName = second?.Name,
+                UnitPrice = unitPrice,
                 Quantity = line.Quantity,
                 Notes = string.IsNullOrWhiteSpace(line.Notes) ? null : line.Notes.Trim(),
             };
@@ -214,10 +286,25 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             }
         }
 
-        order.RecalculateTotals(store.DeliveryFee);
+        order.RecalculateTotals(deliveryFee);
 
         if (!dineIn && !counter && order.Subtotal < store.MinimumOrder)
             errors.Add($"Pedido mínimo: {Formatting.Money(store.MinimumOrder)}.");
+
+        Coupon? coupon = null;
+        if (!string.IsNullOrWhiteSpace(req.CouponCode) && errors.Count == 0)
+        {
+            var check = await CouponRules.CheckAsync(db, store.Id, req.CouponCode, order.Subtotal, order.DeliveryFee,
+                order.Fulfillment, req.CustomerPhone, now, ct);
+            if (!check.Succeeded) errors.AddRange(check.Errors);
+            else
+            {
+                coupon = check.Value!.Coupon;
+                order.CouponCode = coupon.Code;
+                order.Discount = check.Value.Discount;
+                order.RecalculateTotals(deliveryFee);
+            }
+        }
 
         if (order.PaymentMethod == PaymentMethods.Cash && req.ChangeFor is > 0)
         {
@@ -230,9 +317,11 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (await ApplyLoyaltyAsync(db, store, order, req, counter, ct) is { } loyaltyError)
             return Result<PlacedOrder>.Fail(loyaltyError);
 
+        if (coupon is not null) coupon.Uses++; // token de concorrência: limite de usos não estoura
         store.LastOrderNumber++;
         store.Version = Guid.NewGuid();
         order.Number = store.LastOrderNumber;
+        order.CreatedAt = now;
         db.Orders.Add(order);
         await db.SaveChangesAsync(ct);
 
@@ -263,6 +352,52 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         return await LoyaltyRules.RedeemAsync(db, store, customerId.Value, order, clock.GetUtcNow(), ct)
             ? null
             : "Ainda não há selos suficientes para o prêmio.";
+    }
+
+    /// <summary>Um pedido da loja, com tudo (para imprimir).</summary>
+    public async Task<Order?> GetAsync(Guid storeId, Guid orderId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Orders.AsNoTracking()
+            .Include(o => o.Items).ThenInclude(i => i.Addons)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == storeId, ct);
+    }
+
+    /// <summary>Página pública de acompanhamento: o link tem o Id do pedido (difícil de adivinhar) e o slug da loja.</summary>
+    public async Task<TrackedOrder?> GetForTrackingAsync(string slug, Guid orderId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var normalized = slug.Trim().ToLowerInvariant();
+        var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Slug == normalized, ct);
+        if (store is null) return null;
+        var order = await db.Orders.AsNoTracking()
+            .Include(o => o.Items).ThenInclude(i => i.Addons)
+            .Include(o => o.StatusHistory.OrderBy(h => h.ChangedAt))
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == store.Id, ct);
+        return order is null ? null : new TrackedOrder(order, store.Name, store.Slug, store.LogoPath, store.PrimaryColor, store.WhatsAppNumber);
+    }
+
+    /// <summary>Último pedido online e quantos esperam a loja (consulta leve, para o aviso sonoro).</summary>
+    public async Task<OrderAlertState> GetAlertStateAsync(Guid storeId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var last = await db.Orders.Where(o => o.StoreId == storeId && o.Origin == OrderOrigin.Online)
+            .MaxAsync(o => (int?)o.Number, ct) ?? 0;
+        var waiting = await db.Orders.CountAsync(o => o.StoreId == storeId && o.Status == OrderStatus.Sent, ct);
+        return new OrderAlertState(last, waiting);
+    }
+
+    /// <summary>Pedidos de um período (para os relatórios).</summary>
+    public async Task<List<Order>> ListBetweenAsync(Guid storeId, DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Orders.AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.CreatedAt >= from && o.CreatedAt < to)
+            .Include(o => o.Items).ThenInclude(i => i.Addons)
+            .AsSplitQuery()
+            .ToListAsync(ct);
     }
 
     public async Task<List<Order>> ListAsync(Guid storeId, int take = 100, CancellationToken ct = default)
@@ -324,6 +459,11 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
                 if (newStock < 0) return Result<bool>.Fail($"Estoque insuficiente de {product.Name} para reativar o pedido.");
                 product.StockQuantity = newStock;
             }
+
+            // Cupom: cancelar devolve o uso; reativar volta a contar.
+            if (order.CouponCode is { } code
+                && await db.Coupons.FirstOrDefaultAsync(c => c.StoreId == storeId && c.Code == code, ct) is { } coupon)
+                coupon.Uses = Math.Max(0, coupon.Uses - sign);
         }
 
         // Carteirinha: selo ao concluir; prêmio volta para o cliente se o pedido for cancelado.

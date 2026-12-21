@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.FileProviders;
-using SeuMenu.Infrastructure;
-using SeuMenu.Infrastructure.Data;
-using SeuMenu.Infrastructure.Storage;
-using SeuMenu.Web;
-using SeuMenu.Web.Components;
+using MenuD.Infrastructure;
+using MenuD.Infrastructure.Data;
+using MenuD.Infrastructure.Storage;
+using MenuD.Web;
+using MenuD.Web.Components;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,16 +16,16 @@ builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.Co
 builder.Services.AddHostedService<BillingReminderWorker>();
 // Consulta de CEP (ViaCEP) para preencher o endereço de entrega.
 builder.Services.AddMemoryCache();
-builder.Services.AddHttpClient<SeuMenu.Infrastructure.Services.CepService>(c => c.BaseAddress = new Uri(SeuMenu.Infrastructure.Services.CepService.BaseUrl));
+builder.Services.AddHttpClient<MenuD.Infrastructure.Services.CepService>(c => c.BaseAddress = new Uri(MenuD.Infrastructure.Services.CepService.BaseUrl));
 
 // Chaves que protegem os cookies de login. No servidor ficam em disco permanente; sem isso,
 // cada atualização do site desconectaria todo mundo.
 if (builder.Configuration["DataProtection:KeysPath"] is { Length: > 0 } keysPath)
     builder.Services.AddDataProtection()
-        .SetApplicationName("SeuMenu")
+        .SetApplicationName("MenuD")
         .PersistKeysToFileSystem(new DirectoryInfo(keysPath));
 
-// Autenticação: cookies do ASP.NET Identity. Não há cadastro público: só o SuperAdmin cria usuários.
+// Autenticação: cookies do ASP.NET Identity. O lojista cria a conta em /cadastro (ou o SuperAdmin cria no /admin).
 builder.Services.AddCascadingAuthenticationState();
 var auth = builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme);
 auth.AddIdentityCookies();

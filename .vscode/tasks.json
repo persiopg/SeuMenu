@@ -2,14 +2,14 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "SeuMenu: rodar com watch",
+      "label": "Menu-D: rodar com watch",
       "detail": "Roda o site em http://localhost:5054 e recarrega sozinho quando o código muda",
       "type": "process",
       "command": "dotnet",
       "args": [
         "watch",
         "--project",
-        "${workspaceFolder}/src/SeuMenu.Web",
+        "${workspaceFolder}/src/MenuD.Web",
         "--launch-profile",
         "http"
       ],
@@ -47,7 +47,7 @@
       }
     },
     {
-      "label": "SeuMenu: rodar testes",
+      "label": "Menu-D: rodar testes",
       "type": "process",
       "command": "dotnet",
       "args": ["test", "${workspaceFolder}"],

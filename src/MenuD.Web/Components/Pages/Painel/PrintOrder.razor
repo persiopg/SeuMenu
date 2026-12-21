@@ -1,0 +1,67 @@
+@page "/painel/pedidos/{Id:guid}/imprimir"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@inherits StorePageBase
+@inject OrderService OrderSvc
+@inject StoreService Stores
+@inject NavigationManager Nav
+
+@* Comanda para impressora térmica (80 mm) ou papel comum. Abre a janela de impressão sozinha. *@
+<PageTitle>Pedido #@order?.Number - Imprimir</PageTitle>
+
+@if (order is not null && store is not null)
+{
+    <div class="ticket" data-autoprint>
+        <div class="ticket-store">@store.Name</div>
+        <div class="ticket-title">PEDIDO #@order.Number</div>
+        <div class="ticket-center">@Local(order.CreatedAt).ToString("dd/MM/yyyy HH:mm")</div>
+        <div class="ticket-big">@(order.Fulfillment switch
+        {
+            FulfillmentType.DineIn => $"MESA {order.TableNumber}",
+            FulfillmentType.Delivery => "ENTREGA",
+            _ => "RETIRADA",
+        })</div>
+        <hr />
+        @foreach (var i in order.Items)
+        {
+            <div class="ticket-item">
+                <div class="ticket-row"><strong>@i.Quantity× @i.Title</strong><span>@Formatting.Money(i.LineTotal)</span></div>
+                @foreach (var a in i.Addons) { <div class="ticket-sub">+ @a.Quantity× @a.Name</div> }
+                @foreach (var r in i.RemovedIngredients) { <div class="ticket-sub">SEM @r.ToUpperInvariant()</div> }
+                @if (!string.IsNullOrEmpty(i.Notes)) { <div class="ticket-sub">Obs.: @i.Notes</div> }
+            </div>
+        }
+        <hr />
+        <div class="ticket-row"><span>Subtotal</span><span>@Formatting.Money(order.Subtotal)</span></div>
+        @if (order.DeliveryFee > 0) { <div class="ticket-row"><span>Entrega</span><span>@Formatting.Money(order.DeliveryFee)</span></div> }
+        @if (order.Discount > 0) { <div class="ticket-row"><span>Cupom @order.CouponCode</span><span>-@Formatting.Money(order.Discount)</span></div> }
+        <div class="ticket-row ticket-total"><span>TOTAL</span><span>@Formatting.Money(order.Total)</span></div>
+        <div class="ticket-line">Pagamento: @Formatting.PaymentLabel(order.PaymentMethod)@(order.ChangeFor is { } change ? $" (troco p/ {Formatting.Money(change)})" : "")</div>
+        @if (order.RewardRedeemed is not null) { <div class="ticket-line"><strong>Prêmio:</strong> @order.RewardRedeemed (sem cobrar)</div> }
+        <hr />
+        <div class="ticket-line"><strong>@order.CustomerName</strong></div>
+        @if (!string.IsNullOrEmpty(order.CustomerPhone)) { <div class="ticket-line">@order.CustomerPhone</div> }
+        @if (order.Address is not null) { <div class="ticket-line">@order.Address</div> }
+        @if (!string.IsNullOrEmpty(order.Notes)) { <div class="ticket-line"><strong>Obs.:</strong> @order.Notes</div> }
+        <div class="ticket-foot">Menu-D · menu-d.com.br</div>
+    </div>
+    <div class="ticket-actions">
+        <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir</button>
+        <button type="button" class="btn btn-light" onclick="window.close()">Fechar</button>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private Order? order;
+    private Store? store;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        order = await OrderSvc.GetAsync(StoreId, Id);
+        if (order is null) { Nav.NotFound(); return; }
+        store = await Stores.GetAsync(StoreId);
+    }
+
+    private static DateTimeOffset Local(DateTimeOffset d) => Billing.BrazilTime(d);
+}

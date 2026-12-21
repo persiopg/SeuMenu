@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace SeuMenu.Infrastructure.Data.Migrations;
+namespace MenuD.Infrastructure.Data.Migrations;
 
 /// <inheritdoc />
 public partial class _20261218161245_EncerramentoDaFidelidade : Migration

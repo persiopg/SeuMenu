@@ -1,0 +1,130 @@
+@* Opções de um item (tamanho, meio a meio, adicionais, ingredientes, observação). Usado no cardápio e no balcão. *@
+@using MenuD.Web.Components.Pages.Storefront
+
+@{ var p = Item.Product; }
+
+@if (p.HasSizes)
+{
+    <div class="option-group">
+        <div class="option-title">Tamanho <small class="required">obrigatório</small></div>
+        @foreach (var s in p.Sizes)
+        {
+            <label class="option-row">
+                <span>
+                    <span class="fw-semibold">@s.Name</span>
+                    <span class="option-sub d-block">@Formatting.Money(s.Price)</span>
+                </span>
+                <input type="radio" class="form-check-input" name="size-@Item.Key" checked="@(Item.Size?.Id == s.Id)" @onchange="() => PickSize(s)" />
+            </label>
+        }
+    </div>
+}
+
+@if (p.Category is { AllowsHalf: true } && (!p.HasSizes || Item.Size is not null))
+{
+    var flavors = Item.FlavorOptions().ToList();
+    @if (flavors.Count > 0)
+    {
+        <div class="option-group">
+            <div class="option-title">Meio a meio <small>opcional</small></div>
+            <div class="option-sub mb-1">@(p.Category.HalfPricing == HalfPricing.Average ? "Cobra a média dos dois sabores." : "Cobra o sabor mais caro.")</div>
+            <label class="option-row">
+                <span>Só @p.Name</span>
+                <input type="radio" class="form-check-input" name="half-@Item.Key" checked="@(Item.SecondFlavor is null)" @onchange="() => PickSecond(null)" />
+            </label>
+            @foreach (var f in flavors)
+            {
+                <label class="option-row">
+                    <span>
+                        <span>1/2 @p.Name + <strong>1/2 @f.Name</strong></span>
+                        <span class="option-sub d-block">@Formatting.Money(f.PriceForSize(Item.Size?.Name) ?? 0)</span>
+                    </span>
+                    <input type="radio" class="form-check-input" name="half-@Item.Key" checked="@(Item.SecondFlavor?.Id == f.Id)" @onchange="() => PickSecond(f)" />
+                </label>
+            }
+        </div>
+    }
+}
+
+@if (p.Addons.Count > 0)
+{
+    <div class="option-group">
+        <div class="option-title">Adicionais <small>opcional</small></div>
+        @foreach (var a in p.Addons)
+        {
+            var qty = Item.Addons.GetValueOrDefault(a.Id);
+            <div class="option-row">
+                <div>
+                    <div class="fw-semibold">@a.Name</div>
+                    <div class="option-sub">+ @Formatting.Money(a.Price)</div>
+                </div>
+                <div class="stepper">
+                    <button disabled="@(qty == 0)" @onclick="() => SetAddon(a, qty - 1)" aria-label="Menos"><Icon Name="minus" Size="16" /></button>
+                    <span>@qty</span>
+                    <button disabled="@(qty >= a.MaxQuantity)" @onclick="() => SetAddon(a, qty + 1)" aria-label="Mais"><Icon Name="plus" Size="16" /></button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (p.Ingredients.Count > 0)
+{
+    <div class="option-group">
+        <div class="option-title">Ingredientes <small>desmarque para tirar</small></div>
+        @foreach (var i in p.Ingredients)
+        {
+            var keep = !Item.RemovedIngredientIds.Contains(i.Id);
+            <label class="option-row">
+                <span class="@(keep ? "" : "text-decoration-line-through text-muted")">@i.Name</span>
+                <input type="checkbox" class="form-check-input" checked="@keep" @onchange="() => ToggleIngredient(i.Id)" />
+            </label>
+        }
+    </div>
+}
+
+<div class="option-group">
+    <div class="option-title">@(Compact ? "Observação" : "Alguma observação?") <small>opcional</small></div>
+    @if (Compact)
+    {
+        <input class="form-control mt-2" maxlength="300" placeholder="@NotesPlaceholder" @bind="Item.Notes" />
+    }
+    else
+    {
+        <textarea class="form-control mt-2" rows="2" maxlength="300" placeholder="@NotesPlaceholder" @bind="Item.Notes"></textarea>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CartItem Item { get; set; } = default!;
+    /// <summary>Avisa a página para atualizar o preço no botão.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string NotesPlaceholder { get; set; } = "Ex.: carne bem passada";
+
+    private Task PickSize(ProductSize size)
+    {
+        Item.Size = size;
+        // O segundo sabor precisa ter o mesmo tamanho.
+        if (Item.SecondFlavor is { } second && second.PriceForSize(size.Name) is null) Item.SecondFlavor = null;
+        return Changed.InvokeAsync();
+    }
+
+    private Task PickSecond(Product? flavor)
+    {
+        Item.SecondFlavor = flavor;
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetAddon(ProductAddon addon, int qty)
+    {
+        Item.Addons[addon.Id] = qty;
+        return Changed.InvokeAsync();
+    }
+
+    private Task ToggleIngredient(Guid id)
+    {
+        if (!Item.RemovedIngredientIds.Remove(id)) Item.RemovedIngredientIds.Add(id);
+        return Changed.InvokeAsync();
+    }
+}

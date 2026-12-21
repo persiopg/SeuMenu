@@ -19,6 +19,15 @@
 
 <ErrorList Errors="errors" />
 
+@if (Welcome)
+{
+    <div class="alert alert-success">
+        <strong>Sua loja foi criada!</strong> Agora crie uma categoria (ex.: Lanches) e cadastre os produtos.
+        Depois, confira horário, entrega e pagamento em <a href="/painel/loja">Configurações</a>.
+        Os primeiros @Billing.TrialDays dias são grátis.
+    </div>
+}
+
 @if (plan?.MaxProducts is { } max && categories is { Count: > 0 })
 {
     var visible = categories.Sum(c => c.Products.Count(p => p.IsActive));
@@ -55,6 +64,20 @@ else
                     @if (!cat.IsActive) { <span class="badge badge-soft-muted"><Icon Name="eye-off" Size="12" /> Oculta</span> }
                     <button class="btn btn-sm btn-icon btn-light" title="Renomear" @onclick="() => editingCategory = cat.Id"><Icon Name="edit" Size="14" /></button>
                 }
+                <div class="half-toggle">
+                    <div class="form-check form-switch mb-0" title="O cliente pode montar com 2 sabores desta categoria (ex.: pizza)">
+                        <input id="half-@cat.Id" type="checkbox" class="form-check-input" checked="@cat.AllowsHalf" @onchange="e => SetHalf(cat, (bool)e.Value!, cat.HalfPricing)" />
+                        <label for="half-@cat.Id" class="form-check-label small">Meio a meio</label>
+                    </div>
+                    @if (cat.AllowsHalf)
+                    {
+                        <select class="form-select form-select-sm" aria-label="Preço do meio a meio" value="@cat.HalfPricing"
+                                @onchange="e => SetHalf(cat, true, Enum.Parse<HalfPricing>(e.Value!.ToString()!))">
+                            <option value="@HalfPricing.Highest">cobra o mais caro</option>
+                            <option value="@HalfPricing.Average">cobra a média</option>
+                        </select>
+                    }
+                </div>
                 <div class="ms-auto d-flex gap-1 align-items-center">
                     <button class="btn btn-sm btn-icon btn-light" title="Subir" @onclick="() => Move(cat, -1)"><Icon Name="arrow-up" Size="14" /></button>
                     <button class="btn btn-sm btn-icon btn-light" title="Descer" @onclick="() => Move(cat, 1)"><Icon Name="arrow-down" Size="14" /></button>
@@ -77,7 +100,7 @@ else
                             else { <div class="thumb thumb-empty"><Icon Name="image" Size="18" /></div> }
                             <div>
                                 <div class="prod-name">@p.Name</div>
-                                <div class="prod-price">@Formatting.Money(p.Price)
+                                <div class="prod-price">@(p.HasSizes ? $"{p.Sizes.Count} tamanhos · a partir de {Formatting.Money(p.MinPrice)}" : Formatting.Money(p.Price))
                                     @if (p.StockQuantity == 0) { <span class="badge badge-soft-warning ms-1">Esgotado</span> }
                                     @if (!p.IsActive) { <span class="badge badge-soft-muted ms-1">Oculto</span> }
                                 </div>
@@ -102,6 +125,8 @@ else
 }
 
 @code {
+    [SupplyParameterFromQuery(Name = "bemvindo")] public bool Welcome { get; set; }
+
     private List<Category>? categories;
     private string? newCategory;
     private Guid? editingCategory;
@@ -134,6 +159,13 @@ else
         var result = await Catalog.SaveCategoryAsync(StoreId, cat);
         errors = result.Errors;
         if (result.Succeeded) editingCategory = null;
+    }
+
+    private async Task SetHalf(Category cat, bool allows, HalfPricing pricing)
+    {
+        cat.AllowsHalf = allows;
+        cat.HalfPricing = pricing;
+        errors = (await Catalog.SaveCategoryAsync(StoreId, cat)).Errors;
     }
 
     private async Task ToggleCategory(Category cat)

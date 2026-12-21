@@ -1,6 +1,6 @@
 using SkiaSharp;
 
-namespace SeuMenu.Infrastructure.Storage;
+namespace MenuD.Infrastructure.Storage;
 
 public class ImageStorageOptions
 {

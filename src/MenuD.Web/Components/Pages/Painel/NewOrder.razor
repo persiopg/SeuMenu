@@ -3,7 +3,7 @@
 @layout BackofficeLayout
 @rendermode InteractiveServer
 @inherits StorePageBase
-@using SeuMenu.Web.Components.Pages.Storefront
+@using MenuD.Web.Components.Pages.Storefront
 @inject StoreService Stores
 @inject OrderService OrderSvc
 @inject LoyaltyService Loyalty
@@ -72,7 +72,7 @@
                             @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" alt="" loading="lazy" /> }
                             else { <div class="pos-noimg"><Icon Name="image" Size="20" /></div> }
                             <div class="pos-item-name">@p.Name</div>
-                            <div class="pos-item-price">@(p.IsAvailable ? Formatting.Money(p.Price) : "Esgotado")</div>
+                            <div class="pos-item-price">@(p.IsAvailable ? p.HasSizes ? $"A partir de {Formatting.Money(p.MinPrice)}" : Formatting.Money(p.Price) : "Esgotado")</div>
                             @if (inTicket > 0) { <span class="pos-item-count">@inTicket</span> }
                         </button>
                     }
@@ -103,7 +103,7 @@
                     {
                         <div class="cart-line py-2">
                             <div class="flex-grow-1" role="button" @onclick="() => Edit(item)">
-                                <div class="cart-line-name">@item.Product.Name</div>
+                                <div class="cart-line-name">@item.Title</div>
                                 @foreach (var d in item.Describe()) { <div class="cart-line-sub">@d</div> }
                             </div>
                             <div class="text-end">
@@ -175,7 +175,7 @@
                         }
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
-                            <AddressFields Address="address" />
+                            <AddressFields Address="address" Zones="store.DeliveryZones" Changed="StateHasChanged" />
                         }
                     </div>
 
@@ -197,12 +197,12 @@
                 </div>
                 <div class="pos-ticket-foot">
                     <div class="summary mb-2">
-                        @if (fulfillment == FulfillmentType.Delivery && store.DeliveryFee > 0)
+                        @if (Fee > 0)
                         {
                             <div><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
-                            <div><span>Entrega</span><span>@Formatting.Money(store.DeliveryFee)</span></div>
+                            <div><span>Entrega</span><span>@Formatting.Money(Fee)</span></div>
                         }
-                        <div class="total @(fulfillment == FulfillmentType.Delivery && store.DeliveryFee > 0 ? "" : "border-0 mt-0 pt-0")"><span>Total</span><span>@Formatting.Money(Total)</span></div>
+                        <div class="total @(Fee > 0 ? "" : "border-0 mt-0 pt-0")"><span>Total</span><span>@Formatting.Money(Total)</span></div>
                     </div>
                     <button class="btn btn-primary btn-lg w-100 fs-6" disabled="@(ticket.Count == 0 || sending)" @onclick="Submit">
                         @(sending ? "Lançando..." : "Lançar pedido")
@@ -229,43 +229,8 @@
                 <button class="sheet-close" @onclick="() => editing = null" aria-label="Fechar"><Icon Name="x" /></button>
                 <div class="sheet-body">
                     <h3 class="sheet-title">@p.Name</h3>
-                    <div class="sheet-price">@Formatting.Money(p.Price)</div>
-                    @if (p.Addons.Count > 0)
-                    {
-                        <div class="option-group">
-                            <div class="option-title">Adicionais</div>
-                            @foreach (var a in p.Addons)
-                            {
-                                var qty = editing.Addons.GetValueOrDefault(a.Id);
-                                <div class="option-row">
-                                    <div><div class="fw-semibold">@a.Name</div><div class="option-sub">+ @Formatting.Money(a.Price)</div></div>
-                                    <div class="stepper">
-                                        <button disabled="@(qty == 0)" @onclick="() => editing.Addons[a.Id] = qty - 1" aria-label="Menos"><Icon Name="minus" Size="16" /></button>
-                                        <span>@qty</span>
-                                        <button disabled="@(qty >= a.MaxQuantity)" @onclick="() => editing.Addons[a.Id] = qty + 1" aria-label="Mais"><Icon Name="plus" Size="16" /></button>
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-                    @if (p.Ingredients.Count > 0)
-                    {
-                        <div class="option-group">
-                            <div class="option-title">Ingredientes <small>desmarque para tirar</small></div>
-                            @foreach (var i in p.Ingredients)
-                            {
-                                var keep = !editing.RemovedIngredientIds.Contains(i.Id);
-                                <label class="option-row">
-                                    <span class="@(keep ? "" : "text-decoration-line-through text-muted")">@i.Name</span>
-                                    <input type="checkbox" class="form-check-input" checked="@keep" @onchange="() => ToggleIngredient(i.Id)" />
-                                </label>
-                            }
-                        </div>
-                    }
-                    <div class="option-group">
-                        <div class="option-title">Observação</div>
-                        <input class="form-control mt-2" maxlength="300" placeholder="Ex.: sem gelo" @bind="editing.Notes" />
-                    </div>
+                    <div class="sheet-price">@(p.HasSizes ? $"A partir de {Formatting.Money(p.MinPrice)}" : Formatting.Money(p.Price))</div>
+                    <ItemOptions Item="editing" Changed="StateHasChanged" Compact="true" NotesPlaceholder="Ex.: sem gelo" />
                 </div>
                 <div class="sheet-footer">
                     <div class="stepper stepper-lg">
@@ -273,8 +238,8 @@
                         <span>@editing.Quantity</span>
                         <button disabled="@(editing.Quantity >= MaxQty(p, editing.Key))" @onclick="() => editing.Quantity++" aria-label="Mais"><Icon Name="plus" /></button>
                     </div>
-                    <button class="btn-brand flex-grow-1" @onclick="ConfirmItem">
-                        <span>@(editingExisting ? "Atualizar" : "Adicionar")</span>
+                    <button class="btn-brand flex-grow-1" disabled="@(!editing.IsComplete)" @onclick="ConfirmItem">
+                        <span>@(editing.IsComplete ? editingExisting ? "Atualizar" : "Adicionar" : "Escolha o tamanho")</span>
                         <span>@Formatting.Money(editing.LineTotal)</span>
                     </button>
                 </div>
@@ -314,7 +279,9 @@
     private bool useReward;
 
     private decimal Subtotal => ticket.Sum(i => i.LineTotal);
-    private decimal Total => Subtotal + (fulfillment == FulfillmentType.Delivery ? store!.DeliveryFee : 0m);
+    /// <summary>Taxa do bairro; bairro fora da lista usa a taxa única (o atendente combina com o cliente).</summary>
+    private decimal Fee => fulfillment == FulfillmentType.Delivery ? store!.DeliveryFeeFor(address.Neighborhood) ?? store.DeliveryFee : 0m;
+    private decimal Total => Subtotal + Fee;
 
     protected override async Task OnStoreInitializedAsync()
     {
@@ -344,7 +311,7 @@
     {
         if (!p.IsAvailable) return;
         // Sem opções: soma direto na linha simples do produto.
-        if (p.Addons.Count == 0 && p.Ingredients.Count == 0)
+        if (p.Addons.Count == 0 && p.Ingredients.Count == 0 && !p.HasSizes && p.Category is not { AllowsHalf: true })
         {
             var line = ticket.FirstOrDefault(i => i.Product.Id == p.Id && string.IsNullOrEmpty(i.Notes));
             if (line is null)
@@ -361,21 +328,12 @@
     private void Edit(CartItem item)
     {
         editingExisting = true;
-        editing = new CartItem
-        {
-            Key = item.Key, Product = item.Product, Quantity = item.Quantity, Notes = item.Notes,
-            Addons = new(item.Addons), RemovedIngredientIds = [.. item.RemovedIngredientIds],
-        };
-    }
-
-    private void ToggleIngredient(Guid id)
-    {
-        if (!editing!.RemovedIngredientIds.Remove(id)) editing.RemovedIngredientIds.Add(id);
+        editing = item.Copy();
     }
 
     private void ConfirmItem()
     {
-        if (editing is null || editing.Quantity < 1 || editing.Quantity > MaxQty(editing.Product, editing.Key)) return;
+        if (editing is null || !editing.IsComplete || editing.Quantity < 1 || editing.Quantity > MaxQty(editing.Product, editing.Key)) return;
         var index = ticket.FindIndex(i => i.Key == editing.Key);
         if (index >= 0) ticket[index] = editing; else ticket.Add(editing);
         editing = null;

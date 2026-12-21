@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 public static class Formatting
 {
@@ -41,7 +41,8 @@ public static class Formatting
 /// <summary>Monta o texto do pedido e o link wa.me para o WhatsApp da loja.</summary>
 public static class WhatsAppMessageBuilder
 {
-    public static string BuildText(Store store, Order order)
+    /// <param name="trackingUrl">Página para o cliente acompanhar o pedido (vai no fim da mensagem).</param>
+    public static string BuildText(Store store, Order order, string? trackingUrl = null)
     {
         var sb = new StringBuilder();
         sb.AppendLine(order.Fulfillment == FulfillmentType.DineIn
@@ -51,7 +52,7 @@ public static class WhatsAppMessageBuilder
 
         foreach (var item in order.Items)
         {
-            sb.AppendLine($"*{item.Quantity}x {item.ProductName}* - {Formatting.Money(item.LineTotal)}");
+            sb.AppendLine($"*{item.Quantity}x {item.Title}* - {Formatting.Money(item.LineTotal)}");
             foreach (var addon in item.Addons)
                 sb.AppendLine($"   + {addon.Quantity}x {addon.Name} ({Formatting.Money(addon.UnitPrice * addon.Quantity)})");
             foreach (var removed in item.RemovedIngredients)
@@ -64,6 +65,8 @@ public static class WhatsAppMessageBuilder
         sb.AppendLine($"Subtotal: {Formatting.Money(order.Subtotal)}");
         if (order.Fulfillment == FulfillmentType.Delivery)
             sb.AppendLine($"Entrega: {Formatting.Money(order.DeliveryFee)}");
+        if (order.Discount > 0)
+            sb.AppendLine($"Cupom {order.CouponCode}: -{Formatting.Money(order.Discount)}");
         sb.AppendLine($"*Total: {Formatting.Money(order.Total)}*");
         sb.AppendLine();
 
@@ -88,12 +91,20 @@ public static class WhatsAppMessageBuilder
             sb.AppendLine($"*Observações:* {order.Notes.Trim()}");
         if (!string.IsNullOrWhiteSpace(order.RewardRedeemed))
             sb.AppendLine($"*Prêmio da carteirinha:* {order.RewardRedeemed} (entregar junto, sem cobrar)");
+        if (!string.IsNullOrWhiteSpace(trackingUrl))
+        {
+            sb.AppendLine();
+            sb.AppendLine($"Acompanhe o pedido: {trackingUrl}");
+        }
 
         return sb.ToString().TrimEnd();
     }
 
-    public static string BuildUrl(Store store, Order order) =>
-        $"https://wa.me/{Formatting.OnlyDigits(store.WhatsAppNumber)}?text={Uri.EscapeDataString(BuildText(store, order))}";
+    public static string BuildUrl(Store store, Order order, string? trackingUrl = null) =>
+        $"https://wa.me/{Formatting.OnlyDigits(store.WhatsAppNumber)}?text={Uri.EscapeDataString(BuildText(store, order, trackingUrl))}";
+
+    /// <summary>Endereço da página de acompanhamento do pedido.</summary>
+    public static string TrackingPath(Store store, Order order) => $"/{store.Slug}/pedido/{order.Id:N}";
 
     /// <summary>
     /// Link wa.me para o lojista abrir a conversa com o cliente do pedido.

@@ -1,11 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Data;
-using SeuMenu.Infrastructure.Services;
+using MenuD.Domain;
+using MenuD.Infrastructure.Data;
+using MenuD.Infrastructure.Services;
 
-namespace SeuMenu.Tests;
+namespace MenuD.Tests;
 
 public class BillingTests
 {

@@ -1,0 +1,170 @@
+@page "/painel/cupons"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject CouponService CouponSvc
+@inject IJSRuntime JS
+
+<PageTitle>Cupons - Painel</PageTitle>
+
+<PageHeader Title="Cupons de desconto" Subtitle="O cliente digita o código na hora de finalizar o pedido no cardápio.">
+    @if (editing is null)
+    {
+        <button class="btn btn-primary" @onclick="New"><Icon Name="plus" Size="16" /> Novo cupom</button>
+    }
+</PageHeader>
+
+<ErrorList Errors="errors" />
+
+@if (editing is not null)
+{
+    <div class="section-card mb-4">
+        <h2 class="card-title-sm mb-3">@(isNew ? "Novo cupom" : $"Editar {editing.Code}")</h2>
+        <div class="row g-3">
+            <div class="col-md-4">
+                <label class="form-label" for="code">Código</label>
+                <input id="code" class="form-control text-uppercase" maxlength="@Domain.Coupons.MaxCodeLength" placeholder="PRIMEIRACOMPRA" @bind="editing.Code" />
+                <div class="form-text">Só letras e números, sem espaço.</div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="kind">Tipo</label>
+                <select id="kind" class="form-select" @bind="editing.Kind">
+                    <option value="@CouponKind.Percent">Porcentagem (%)</option>
+                    <option value="@CouponKind.Fixed">Valor em reais</option>
+                    <option value="@CouponKind.FreeDelivery">Entrega grátis</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                @if (editing.Kind == CouponKind.Percent)
+                {
+                    <label class="form-label" for="pct">Desconto (%)</label>
+                    <input id="pct" type="number" min="1" max="100" class="form-control" @bind="editing.Value" />
+                }
+                else if (editing.Kind == CouponKind.Fixed)
+                {
+                    <label class="form-label" for="val">Desconto (R$)</label>
+                    <MoneyInput id="val" @bind-Value="editing.Value" />
+                }
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="min">Pedido mínimo (produtos)</label>
+                <MoneyInput id="min" @bind-Value="editing.MinOrder" />
+                <div class="form-text">0,00 = qualquer valor.</div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="exp">Vale até (opcional)</label>
+                <input id="exp" type="date" class="form-control" @bind="editing.ExpiresOn" />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="max">Limite de usos (opcional)</label>
+                <input id="max" type="number" min="1" class="form-control" placeholder="Sem limite" @bind="editing.MaxUses" />
+            </div>
+            <div class="col-12 d-flex gap-4 flex-wrap">
+                <div class="form-check form-switch">
+                    <input id="once" type="checkbox" class="form-check-input" @bind="editing.OncePerPhone" />
+                    <label for="once" class="form-check-label">Uma vez por telefone <span class="text-muted small">(bom para primeira compra)</span></label>
+                </div>
+                <div class="form-check form-switch">
+                    <input id="active" type="checkbox" class="form-check-input" @bind="editing.IsActive" />
+                    <label for="active" class="form-check-label">Ativo</label>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-primary" disabled="@busy" @onclick="Save">Salvar cupom</button>
+            <button class="btn btn-light" @onclick="() => { editing = null; errors = null; }">Cancelar</button>
+        </div>
+    </div>
+}
+
+@if (coupons is null)
+{
+    <p class="text-muted">Carregando...</p>
+}
+else if (coupons.Count == 0 && editing is null)
+{
+    <div class="section-card empty-state">
+        <div class="icon-wrap"><Icon Name="tag" Size="26" /></div>
+        <strong>Nenhum cupom ainda</strong>
+        Crie um cupom como PRIMEIRACOMPRA (10% na primeira compra) ou FRETEGRATIS e divulgue no Instagram.
+    </div>
+}
+else
+{
+    <div class="coupon-list">
+        @foreach (var c in coupons)
+        {
+            var today = Billing.Today(DateTimeOffset.UtcNow);
+            var expired = c.ExpiresOn is { } last && today > last;
+            var used = c.MaxUses is { } max && c.Uses >= max;
+            <div class="coupon-card @(c.IsActive && !expired && !used ? "" : "inactive")">
+                <div class="coupon-code">@c.Code</div>
+                <div class="flex-grow-1">
+                    <div class="fw-semibold">@Domain.Coupons.Describe(c)@(c.MinOrder > 0 ? $" acima de {Formatting.Money(c.MinOrder)}" : "")</div>
+                    <div class="small text-muted">
+                        @c.Uses @(c.Uses == 1 ? "uso" : "usos")@(c.MaxUses is { } m ? $" de {m}" : "")
+                        @if (c.ExpiresOn is { } d) { <text> · até @Billing.DateText(d)</text> }
+                        @if (c.OncePerPhone) { <text> · 1 por telefone</text> }
+                    </div>
+                </div>
+                @if (!c.IsActive) { <span class="badge badge-soft-muted">Desativado</span> }
+                else if (expired) { <span class="badge badge-soft-muted">Vencido</span> }
+                else if (used) { <span class="badge badge-soft-muted">Esgotado</span> }
+                else { <span class="badge badge-soft-success">Ativo</span> }
+                <button class="btn btn-sm btn-icon btn-light" title="Editar" @onclick="() => Edit(c)"><Icon Name="edit" Size="14" /></button>
+                <button class="btn btn-sm btn-icon btn-ghost-danger" title="Excluir" @onclick="() => Delete(c)"><Icon Name="trash" Size="14" /></button>
+            </div>
+        }
+    </div>
+    <p class="small text-muted mt-3">O desconto vale sobre os produtos (porcentagem e valor) ou sobre a taxa (entrega grátis). Pedido cancelado devolve o uso do cupom.</p>
+}
+
+@code {
+    private List<Coupon>? coupons;
+    private Coupon? editing;
+    private bool isNew;
+    private bool busy;
+    private IReadOnlyList<string>? errors;
+
+    protected override async Task OnStoreInitializedAsync() => await Reload();
+
+    private async Task Reload() => coupons = await CouponSvc.ListAsync(StoreId);
+
+    private void New()
+    {
+        isNew = true;
+        errors = null;
+        editing = new Coupon { Kind = CouponKind.Percent, Value = 10 };
+    }
+
+    private void Edit(Coupon c)
+    {
+        isNew = false;
+        errors = null;
+        editing = new Coupon
+        {
+            Id = c.Id, Code = c.Code, Kind = c.Kind, Value = c.Value, MinOrder = c.MinOrder, ExpiresOn = c.ExpiresOn,
+            MaxUses = c.MaxUses, OncePerPhone = c.OncePerPhone, IsActive = c.IsActive,
+        };
+    }
+
+    private async Task Save()
+    {
+        busy = true;
+        var result = await CouponSvc.SaveAsync(StoreId, editing!);
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+        editing = null;
+        await Reload();
+    }
+
+    private async Task Delete(Coupon c)
+    {
+        var message = c.Uses > 0 ? $"O cupom {c.Code} já foi usado: ele será desativado (os pedidos continuam com o código). Continuar?" : $"Excluir o cupom {c.Code}?";
+        if (!await JS.ConfirmAsync(message)) return;
+        await CouponSvc.DeleteAsync(StoreId, c.Id);
+        await Reload();
+    }
+}

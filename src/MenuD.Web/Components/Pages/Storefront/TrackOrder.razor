@@ -1,0 +1,107 @@
+@page "/{Slug}/pedido/{Id:guid}"
+@inject OrderService OrderSvc
+@inject NavigationManager Nav
+
+@* Página do cliente para acompanhar o pedido. Atualiza sozinha a cada 30 segundos. *@
+@if (tracked is null)
+{
+    return;
+}
+
+@{
+    var o = tracked.Order;
+    var steps = Steps(o.Fulfillment);
+    var current = Array.IndexOf(steps, o.Status);
+}
+
+<PageTitle>Pedido #@o.Number - @tracked.StoreName</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="@tracked.PrimaryColor" />
+    @if (o.Status is not (OrderStatus.Completed or OrderStatus.Canceled))
+    {
+        <meta http-equiv="refresh" content="30" />
+    }
+</HeadContent>
+
+<div class="track-page" style="--brand:@tracked.PrimaryColor">
+    <div class="track-card">
+        <div class="track-head">
+            @if (!string.IsNullOrEmpty(tracked.LogoPath))
+            {
+                <img src="@tracked.LogoPath" class="track-logo" alt="" />
+            }
+            <div>
+                <div class="track-store">@tracked.StoreName</div>
+                <h1 class="track-title">Pedido #@o.Number</h1>
+                <div class="track-when">Feito em @Billing.BrazilTime(o.CreatedAt).ToString("dd/MM 'às' HH:mm")</div>
+            </div>
+        </div>
+
+        @if (o.Status == OrderStatus.Canceled)
+        {
+            <div class="track-canceled"><Icon Name="x" Size="18" /> Este pedido foi cancelado. Dúvidas? Fale com a loja.</div>
+        }
+        else
+        {
+            <div class="track-now">@OrderFlow.CustomerLabel(o.Status, o.Fulfillment)</div>
+            <ol class="track-steps">
+                @for (var i = 0; i < steps.Length; i++)
+                {
+                    var done = i <= current;
+                    var changed = o.StatusHistory.LastOrDefault(h => h.To == steps[i])?.ChangedAt ?? (i == 0 ? o.CreatedAt : (DateTimeOffset?)null);
+                    <li class="@(done ? "done" : "") @(i == current ? "current" : "")">
+                        <span class="track-dot">@if (done) { <Icon Name="check" Size="14" /> }</span>
+                        <span class="track-step-name">@OrderFlow.CustomerLabel(steps[i], o.Fulfillment)</span>
+                        @if (done && changed is { } at) { <span class="track-step-time">@Billing.BrazilTime(at).ToString("HH:mm")</span> }
+                    </li>
+                }
+            </ol>
+            @if (o.Status == OrderStatus.Sent)
+            {
+                <p class="track-hint">A loja ainda vai confirmar. Se você não enviou a mensagem no WhatsApp, envie para a loja receber.</p>
+            }
+        }
+
+        <div class="track-section">
+            @foreach (var i in o.Items)
+            {
+                <div class="track-item">
+                    <span>@i.Quantity× @i.Title</span><span>@Formatting.Money(i.LineTotal)</span>
+                </div>
+                @foreach (var a in i.Addons) { <div class="track-sub">+ @a.Quantity× @a.Name</div> }
+                @foreach (var r in i.RemovedIngredients) { <div class="track-sub">sem @r</div> }
+            }
+            <div class="track-item track-total-row"><span>Subtotal</span><span>@Formatting.Money(o.Subtotal)</span></div>
+            @if (o.Fulfillment == FulfillmentType.Delivery) { <div class="track-item"><span>Entrega</span><span>@(o.DeliveryFee > 0 ? Formatting.Money(o.DeliveryFee) : "Grátis")</span></div> }
+            @if (o.Discount > 0) { <div class="track-item text-success"><span>Cupom @o.CouponCode</span><span>-@Formatting.Money(o.Discount)</span></div> }
+            <div class="track-item track-total"><span>Total</span><span>@Formatting.Money(o.Total)</span></div>
+            <div class="track-sub mt-2">Pagamento: @Formatting.PaymentLabel(o.PaymentMethod)</div>
+            @if (o.Address is not null) { <div class="track-sub">Entrega em: @o.Address</div> }
+        </div>
+
+        <div class="d-flex gap-2 flex-wrap mt-3">
+            <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="https://wa.me/@Formatting.OnlyDigits(tracked.WhatsAppNumber)?text=@Uri.EscapeDataString($"Olá! Sobre o meu pedido #{o.Number}.")">
+                <Icon Name="whatsapp" /> Falar com a loja
+            </a>
+            <a class="btn btn-light" href="/@tracked.StoreSlug">Voltar ao cardápio</a>
+        </div>
+    </div>
+    <footer class="sf-footer">Cardápio digital por <a href="/">Menu-D</a></footer>
+</div>
+
+@code {
+    [Parameter] public string Slug { get; set; } = "";
+    [Parameter] public Guid Id { get; set; }
+
+    private TrackedOrder? tracked;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        tracked = await OrderSvc.GetForTrackingAsync(Slug, Id);
+        if (tracked is null) Nav.NotFound();
+    }
+
+    private static OrderStatus[] Steps(FulfillmentType f) =>
+        [OrderStatus.Sent, OrderStatus.Confirmed, OrderStatus.Ready, OrderStatus.Completed];
+}

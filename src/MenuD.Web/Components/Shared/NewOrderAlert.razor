@@ -1,0 +1,87 @@
+@* Aviso de pedido novo no painel: confere a cada 15 s, toca um som e mostra um aviso até o lojista ver. *@
+@inject OrderService Orders
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div data-order-alert>
+    @if (newCount > 0)
+    {
+        <div class="order-alert" role="alert">
+            <span class="order-alert-icon"><Icon Name="bell" Size="20" /></span>
+            <div class="flex-grow-1">
+                <strong>@(newCount == 1 ? $"Novo pedido #{lastNumber}!" : $"{newCount} pedidos novos!")</strong>
+                <div class="small">Chegou pelo cardápio. @(waiting > 0 ? $"{waiting} aguardando confirmação." : "")</div>
+            </div>
+            <a class="btn btn-sm btn-light" href="/painel/pedidos" @onclick="Dismiss">Ver pedidos</a>
+            <button class="order-alert-close" @onclick="Dismiss" aria-label="Fechar aviso"><Icon Name="x" Size="16" /></button>
+        </div>
+    }
+    else if (askSound)
+    {
+        <button class="sound-tip" @onclick="EnableSound"><Icon Name="bell" Size="16" /> Ativar o som de pedido novo</button>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid StoreId { get; set; }
+
+    private static readonly TimeSpan Every = TimeSpan.FromSeconds(15);
+
+    private Timer? timer;
+    private int lastSeen = -1;
+    private int lastNumber;
+    private int newCount;
+    private int waiting;
+    private int ticks;
+    private bool askSound;
+    private string SeenKey => $"menud:alert:{StoreId:N}";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !RendererInfo.IsInteractive) return;
+        // Guarda o último pedido visto na aba: trocar de página no painel não perde aviso.
+        if (int.TryParse(await JS.TryInvokeAsync<string?>("sessionStorage.getItem", SeenKey), out var saved)) lastSeen = saved;
+        await CheckAsync();
+        askSound = !await JS.TryInvokeAsync<bool>("menuD.soundReady");
+        StateHasChanged();
+        timer = new Timer(_ => InvokeAsync(async () => { await CheckAsync(); StateHasChanged(); }), null, Every, Every);
+    }
+
+    private async Task CheckAsync()
+    {
+        OrderAlertState state;
+        try { state = await Orders.GetAlertStateAsync(StoreId); }
+        catch (Exception) { return; } // banco fora do ar: tenta na próxima
+        waiting = state.Waiting;
+        if (lastSeen < 0) lastSeen = state.LastOnlineNumber;
+        if (state.LastOnlineNumber > lastSeen)
+        {
+            newCount += state.LastOnlineNumber - lastSeen;
+            lastNumber = state.LastOnlineNumber;
+            lastSeen = state.LastOnlineNumber;
+            ticks = 0;
+        }
+        await JS.TryInvokeVoidAsync("sessionStorage.setItem", SeenKey, lastSeen.ToString());
+
+        // Toca na chegada e repete a cada 30 s enquanto ninguém olhar.
+        if (newCount > 0 && ticks++ % 2 == 0)
+        {
+            var text = newCount == 1 ? $"Novo pedido #{lastNumber}" : $"{newCount} pedidos novos";
+            var played = await JS.TryInvokeAsync<bool>("menuD.orderAlert", text, newCount);
+            if (!played) askSound = true;
+        }
+    }
+
+    private async Task EnableSound()
+    {
+        askSound = !await JS.TryInvokeAsync<bool>("menuD.enableSound");
+    }
+
+    private async Task Dismiss()
+    {
+        newCount = 0;
+        await JS.TryInvokeVoidAsync("menuD.clearAlert");
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

@@ -1,6 +1,6 @@
-using SeuMenu.Domain;
+using MenuD.Domain;
 
-namespace SeuMenu.Tests;
+namespace MenuD.Tests;
 
 public class WhatsAppMessageBuilderTests
 {

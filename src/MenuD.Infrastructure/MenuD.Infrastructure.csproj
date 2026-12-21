@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\SeuMenu.Domain\SeuMenu.Domain.csproj" />
+    <ProjectReference Include="..\MenuD.Domain\MenuD.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>

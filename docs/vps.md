@@ -25,8 +25,8 @@ curl -fsSL https://get.docker.com | sh
 ## 2. Baixar o projeto
 
 ```
-git clone https://github.com/persiopg/SeuMenu.git /opt/seumenu
-cd /opt/seumenu
+git clone https://github.com/persiopg/SeuMenu.git /opt/menu-d
+cd /opt/menu-d
 ```
 
 ## 3. Preencher as senhas
@@ -73,13 +73,13 @@ sh deploy/backup.sh
 Para rodar todo dia às 4h (horário do servidor), abra `crontab -e` e adicione:
 
 ```
-0 4 * * * cd /opt/seumenu && sh deploy/backup.sh >> /var/log/seumenu-backup.log 2>&1
+0 4 * * * cd /opt/menu-d && sh deploy/backup.sh >> /var/log/menu-d-backup.log 2>&1
 ```
 
-As cópias ficam em `/opt/seumenu/backups` por 14 dias. **Elas estão no mesmo servidor**: baixe uma cópia com frequência. No seu computador:
+As cópias ficam em `/opt/menu-d/backups` por 14 dias. **Elas estão no mesmo servidor**: baixe uma cópia com frequência. No seu computador:
 
 ```
-scp -r root@IP_DA_VPS:/opt/seumenu/backups .
+scp -r root@IP_DA_VPS:/opt/menu-d/backups .
 ```
 
 ### Restaurar
@@ -87,7 +87,7 @@ scp -r root@IP_DA_VPS:/opt/seumenu/backups .
 
 ```
 docker compose stop web
-docker compose exec -T db pg_restore -U seumenu -d seumenu --clean --if-exists < backups/banco-DATA.dump
+docker compose exec -T db pg_restore -U menud -d menud --clean --if-exists < backups/banco-DATA.dump
 docker compose start web
 docker compose exec -T web tar -xz -C /data < backups/fotos-DATA.tar.gz
 ```
@@ -96,7 +96,7 @@ docker compose exec -T web tar -xz -C /data < backups/fotos-DATA.tar.gz
 Depois de enviar as mudanças para o GitHub, faça um backup e atualize:
 
 ```
-cd /opt/seumenu
+cd /opt/menu-d
 sh deploy/backup.sh
 git pull
 docker compose up -d --build

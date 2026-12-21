@@ -1,10 +1,10 @@
 using System.Net;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Services;
+using MenuD.Domain;
+using MenuD.Infrastructure.Services;
 
-namespace SeuMenu.Tests;
+namespace MenuD.Tests;
 
 public class CepServiceTests
 {

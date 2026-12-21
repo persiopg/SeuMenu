@@ -3,9 +3,9 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.Google;
-using SeuMenu.Infrastructure.Services;
+using MenuD.Infrastructure.Services;
 
-namespace SeuMenu.Web;
+namespace MenuD.Web;
 
 /// <summary>
 /// Login do cliente da carteirinha (Google). É separado do login de lojista/admin: outro cookie,
@@ -14,8 +14,8 @@ namespace SeuMenu.Web;
 public static class CustomerAuth
 {
     public const string Scheme = "Cliente";
-    public const string CustomerIdClaim = "seumenu:cliente_id";
-    public const string FirstNameClaim = "seumenu:cliente_nome";
+    public const string CustomerIdClaim = "menud:cliente_id";
+    public const string FirstNameClaim = "menud:cliente_nome";
 
     public static bool GoogleConfigured(IConfiguration config) =>
         !string.IsNullOrWhiteSpace(config["Authentication:Google:ClientId"])
@@ -30,7 +30,7 @@ public static class CustomerAuth
     {
         auth.AddCookie(Scheme, o =>
         {
-            o.Cookie.Name = ".SeuMenu.Cliente";
+            o.Cookie.Name = ".MenuD.Cliente";
             o.Cookie.SameSite = SameSiteMode.Lax;
             o.ExpireTimeSpan = TimeSpan.FromDays(180);
             o.SlidingExpiration = true;

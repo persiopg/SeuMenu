@@ -1,23 +1,29 @@
 using Microsoft.EntityFrameworkCore;
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Domain;
+using MenuD.Infrastructure.Data;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
-    /// <summary>Cardápio público: loja ativa com categorias e produtos ativos.</summary>
+    public const int MaxDeliveryZones = 200;
+
+    /// <summary>
+    /// Cardápio público: loja ativa com categorias e produtos ativos.
+    /// <see cref="Store.IsOpen"/> já vem com o estado real (horário automático e mensalidade).
+    /// </summary>
     public async Task<Store?> GetMenuAsync(string slug, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var normalized = slug.Trim().ToLowerInvariant();
-        var store = await db.Stores.AsNoTracking()
+        var store = await WithRules(db.Stores.AsNoTracking())
             .FirstOrDefaultAsync(s => s.Slug == normalized && s.IsActive, ct);
         if (store is null) return null;
+        var now = clock.GetUtcNow();
         // Mensalidade em atraso: o cliente vê a loja como fechada, sem expor o motivo.
-        if (Billing.IsSuspended(store, clock.GetUtcNow())) store.IsOpen = false;
+        store.IsOpen = store.IsOpenAt(now) && !Billing.IsSuspended(store, now);
 
         var categories = await db.Categories.AsNoTracking()
             .Where(c => c.StoreId == store.Id && c.IsActive)
@@ -28,12 +34,16 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             .Where(p => p.StoreId == store.Id && p.IsActive)
             .Include(p => p.Addons.Where(a => a.IsActive).OrderBy(a => a.Name))
             .Include(p => p.Ingredients.OrderBy(i => i.Name))
+            .Include(p => p.Sizes.OrderBy(s => s.SortOrder))
             .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
             .AsSplitQuery()
             .ToListAsync(ct);
 
         foreach (var category in categories)
+        {
             category.Products = products.Where(p => p.CategoryId == category.Id).ToList();
+            foreach (var p in category.Products) p.Category = category; // para o meio a meio
+        }
 
         store.Categories = categories.Where(c => c.Products.Count > 0).ToList();
         return store;
@@ -45,10 +55,11 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         return await db.Stores.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct);
     }
 
+    /// <summary>Loja com horários e bairros (o <see cref="Store.IsOpen"/> é a chave guardada, não o estado real).</summary>
     public async Task<Store?> GetAsync(Guid id, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
+        return await WithRules(db.Stores.AsNoTracking()).FirstOrDefaultAsync(s => s.Id == id, ct);
     }
 
     /// <summary>SuperAdmin: cria ou atualiza a loja inteira (inclui marca e slug).</summary>
@@ -66,7 +77,7 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             errors.Add("Já existe uma loja com este endereço.");
         if (errors.Count > 0) return Result<Store>.Fail(errors);
 
-        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == input.Id, ct);
+        var store = await WithRules(db.Stores).FirstOrDefaultAsync(s => s.Id == input.Id, ct);
         if (store is null)
         {
             store = new Store { Id = input.Id };
@@ -81,7 +92,7 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         store.IsActive = input.IsActive;
         store.Plan = input.Plan;
         store.BillingCycle = input.BillingCycle;
-        CopyOperational(input, store);
+        CopyOperational(db, input, store);
 
         await db.SaveChangesAsync(ct);
         return Result<Store>.Ok(store);
@@ -94,21 +105,37 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (errors.Count > 0) return Result<Store>.Fail(errors);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        var store = await WithRules(db.Stores).FirstOrDefaultAsync(s => s.Id == storeId, ct);
         if (store is null) return Result<Store>.Fail("Loja não encontrada.");
 
-        CopyOperational(input, store);
+        CopyOperational(db, input, store);
         await db.SaveChangesAsync(ct);
         return Result<Store>.Ok(store);
     }
 
-    private static void CopyOperational(Store from, Store to)
+    /// <summary>Liga/desliga a chave "recebendo pedidos" sem mexer no resto.</summary>
+    public async Task SetOpenAsync(Guid storeId, bool open, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is null) return;
+        store.IsOpen = open;
+        await db.SaveChangesAsync(ct);
+    }
+
+    internal static IQueryable<Store> WithRules(IQueryable<Store> stores) =>
+        stores.Include(s => s.OpeningPeriods.OrderBy(p => p.Day).ThenBy(p => p.Opens))
+            .Include(s => s.DeliveryZones.OrderBy(z => z.Name))
+            .AsSplitQuery();
+
+    private static void CopyOperational(AppDbContext db, Store from, Store to)
     {
         to.Description = from.Description?.Trim();
         to.WhatsAppNumber = Formatting.OnlyDigits(from.WhatsAppNumber);
         to.Address = from.Address?.Trim();
         to.OpeningHours = from.OpeningHours?.Trim();
         to.IsOpen = from.IsOpen;
+        to.UseSchedule = from.UseSchedule;
         to.AcceptsDelivery = from.AcceptsDelivery;
         to.AcceptsPickup = from.AcceptsPickup;
         to.AcceptsDineIn = from.AcceptsDineIn;
@@ -117,6 +144,19 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         to.MinimumOrder = from.MinimumOrder;
         to.PaymentMethods = from.PaymentMethods;
         to.PixKey = from.PixKey?.Trim();
+
+        EfSync.SyncChildren(db, to.OpeningPeriods, from.OpeningPeriods, p => p.Id, (target, source) =>
+        {
+            target.Day = source.Day;
+            target.Opens = source.Opens;
+            target.Closes = source.Closes;
+        }, source => new StoreOpeningPeriod { Id = source.Id, StoreId = to.Id });
+
+        EfSync.SyncChildren(db, to.DeliveryZones, from.DeliveryZones, z => z.Id, (target, source) =>
+        {
+            target.Name = string.Join(' ', source.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            target.Fee = source.Fee;
+        }, source => new DeliveryZone { Id = source.Id, StoreId = to.Id });
     }
 
     private static List<string> ValidateCommon(Store s)
@@ -128,6 +168,14 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (!s.AcceptsDelivery && !s.AcceptsPickup && !s.AcceptsDineIn) errors.Add("Aceite ao menos entrega, retirada ou pedidos na mesa.");
         if (s.TableCount is < 0 or > StoreLimits.MaxTables) errors.Add($"Número de mesas deve ser entre 0 e {StoreLimits.MaxTables}.");
         if (s.PaymentMethods == PaymentMethods.None) errors.Add("Selecione ao menos uma forma de pagamento.");
+
+        if (StoreHours.Validate(s.OpeningPeriods) is { } hoursError) errors.Add(hoursError);
+        if (s.UseSchedule && s.OpeningPeriods.Count == 0) errors.Add("Para o horário automático, cadastre ao menos um horário.");
+
+        if (s.DeliveryZones.Count > MaxDeliveryZones) errors.Add($"No máximo {MaxDeliveryZones} bairros.");
+        if (s.DeliveryZones.Any(z => string.IsNullOrWhiteSpace(z.Name) || z.Name.Trim().Length > 100)) errors.Add("Cada bairro precisa de nome (até 100 letras).");
+        else if (s.DeliveryZones.GroupBy(z => TextSearch.Normalize(z.Name)).Any(g => g.Count() > 1)) errors.Add("Há bairros repetidos na lista.");
+        if (s.DeliveryZones.Any(z => z.Fee < 0)) errors.Add("A taxa do bairro não pode ser negativa.");
         return errors;
     }
 

@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Infrastructure.Data;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 public record StoreUser(string Id, string FullName, string Email, bool IsLocked);
 
@@ -68,7 +68,7 @@ public class UserAdminService(UserManager<ApplicationUser> users)
         return Result<bool>.Ok(true);
     }
 
-    private static IEnumerable<string> Describe(IdentityResult r) => r.Errors.Select(e => e.Code switch
+    internal static IEnumerable<string> Describe(IdentityResult r) => r.Errors.Select(e => e.Code switch
     {
         "DuplicateUserName" or "DuplicateEmail" => "Já existe um usuário com este e-mail.",
         "InvalidEmail" or "InvalidUserName" => "E-mail inválido.",

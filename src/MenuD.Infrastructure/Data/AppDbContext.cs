@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
-using SeuMenu.Domain;
+using MenuD.Domain;
 
-namespace SeuMenu.Infrastructure.Data;
+namespace MenuD.Infrastructure.Data;
 
 public class ApplicationUser : IdentityUser
 {
@@ -40,6 +40,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<StorePayment> StorePayments => Set<StorePayment>();
     public DbSet<BillingNotice> BillingNotices => Set<BillingNotice>();
     public DbSet<PlatformSettings> PlatformSettings => Set<PlatformSettings>();
+    public DbSet<StoreOpeningPeriod> OpeningPeriods => Set<StoreOpeningPeriod>();
+    public DbSet<DeliveryZone> DeliveryZones => Set<DeliveryZone>();
+    public DbSet<ProductSize> ProductSizes => Set<ProductSize>();
+    public DbSet<Coupon> Coupons => Set<Coupon>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -75,6 +79,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(s => s.Plan).HasDefaultValue(StorePlan.Completo).HasSentinel((StorePlan)0);
             e.Property(s => s.Version).IsConcurrencyToken();
             e.HasMany(s => s.Categories).WithOne().HasForeignKey(c => c.StoreId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(s => s.OpeningPeriods).WithOne().HasForeignKey(p => p.StoreId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(s => s.DeliveryZones).WithOne().HasForeignKey(z => z.StoreId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(s => s.MinDeliveryFee);
         });
 
         b.Entity<Category>(e =>
@@ -94,9 +101,30 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.HasOne<Store>().WithMany().HasForeignKey(p => p.StoreId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(p => p.Addons).WithOne().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(p => p.Ingredients).WithOne().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasMany(p => p.Sizes).WithOne().HasForeignKey(s => s.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(p => p.HasSizes);
+            e.Ignore(p => p.MinPrice);
         });
 
         b.Entity<ProductAddon>().Property(a => a.Name).HasMaxLength(80);
+        b.Entity<ProductSize>().Property(s => s.Name).HasMaxLength(40);
+        b.Entity<DeliveryZone>(e =>
+        {
+            e.Property(z => z.Name).HasMaxLength(100);
+            e.HasIndex(z => z.StoreId);
+        });
+        b.Entity<StoreOpeningPeriod>(e =>
+        {
+            e.HasIndex(p => p.StoreId);
+            e.Ignore(p => p.CrossesMidnight);
+        });
+        b.Entity<Coupon>(e =>
+        {
+            e.HasIndex(c => new { c.StoreId, c.Code }).IsUnique();
+            e.Property(c => c.Code).HasMaxLength(MenuD.Domain.Coupons.MaxCodeLength);
+            e.Property(c => c.Uses).IsConcurrencyToken();
+            e.HasOne<Store>().WithMany().HasForeignKey(c => c.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
         b.Entity<ProductIngredient>().Property(i => i.Name).HasMaxLength(80);
 
         b.Entity<Order>(e =>
@@ -109,6 +137,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(o => o.Notes).HasMaxLength(500);
             e.Property(o => o.TableNumber).HasMaxLength(10);
             e.Property(o => o.RewardRedeemed).HasMaxLength(120);
+            e.Property(o => o.CouponCode).HasMaxLength(MenuD.Domain.Coupons.MaxCodeLength);
             // Cliente excluiu a conta: o pedido fica, sem o vínculo.
             e.HasOne<Customer>().WithMany().HasForeignKey(o => o.CustomerId).OnDelete(DeleteBehavior.SetNull);
             e.OwnsOne(o => o.Address, a =>
@@ -127,6 +156,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         b.Entity<OrderItem>(e =>
         {
             e.Property(i => i.ProductName).HasMaxLength(120);
+            e.Property(i => i.SizeName).HasMaxLength(40);
+            e.Property(i => i.SecondFlavorName).HasMaxLength(120);
+            e.Ignore(i => i.Title);
             e.Property(i => i.Notes).HasMaxLength(300);
             e.HasMany(i => i.Addons).WithOne().HasForeignKey(a => a.OrderItemId).OnDelete(DeleteBehavior.Cascade);
         });

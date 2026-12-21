@@ -27,10 +27,10 @@ O site usa a porta 587 (STARTTLS). A porta 465 não funciona.
 **No seu computador (para testar):**
 
 ```
-dotnet user-secrets set "Email:Host" "smtp.gmail.com" --project src/SeuMenu.Web
-dotnet user-secrets set "Email:User" "voce@gmail.com" --project src/SeuMenu.Web
-dotnet user-secrets set "Email:From" "voce@gmail.com" --project src/SeuMenu.Web
-dotnet user-secrets set "Email:Password" "senha de app" --project src/SeuMenu.Web
+dotnet user-secrets set "Email:Host" "smtp.gmail.com" --project src/MenuD.Web
+dotnet user-secrets set "Email:User" "voce@gmail.com" --project src/MenuD.Web
+dotnet user-secrets set "Email:From" "voce@gmail.com" --project src/MenuD.Web
+dotnet user-secrets set "Email:Password" "senha de app" --project src/MenuD.Web
 ```
 
 Depois reinicie o site.

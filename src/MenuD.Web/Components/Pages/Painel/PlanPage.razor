@@ -81,7 +81,7 @@
         account = loaded;
     }
 
-    private async Task CopyAsync() => copied = await JS.TryInvokeAsync<bool>("seuMenu.copy", pix);
+    private async Task CopyAsync() => copied = await JS.TryInvokeAsync<bool>("menuD.copy", pix);
 
     private static string Qr(string text)
     {

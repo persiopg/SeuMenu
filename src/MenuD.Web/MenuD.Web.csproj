@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
-    <ProjectReference Include="..\SeuMenu.Infrastructure\SeuMenu.Infrastructure.csproj" />
+    <ProjectReference Include="..\MenuD.Infrastructure\MenuD.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>

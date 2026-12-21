@@ -1,0 +1,187 @@
+@page "/painel/relatorios"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject ReportService ReportSvc
+
+<PageTitle>Relatórios - Painel</PageTitle>
+
+<PageHeader Title="Relatórios" Subtitle="Vendas do período, produtos mais vendidos e horários de movimento. Pedidos cancelados ficam de fora." />
+
+<div class="filter-pills">
+    @foreach (var (key, label) in Periods)
+    {
+        <button class="@(period == key ? "active" : "")" @onclick="() => SetPeriod(key)">@label</button>
+    }
+</div>
+
+@if (report is null)
+{
+    <p class="text-muted">Carregando...</p>
+}
+else
+{
+    <p class="small text-muted mb-3">@Billing.DateText(report.From) a @Billing.DateText(report.To)</p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="trending" Size="20" /></div><div><div class="stat-label">Faturamento</div><div class="stat-value">@Formatting.Money(report.Revenue)</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="receipt" Size="20" /></div><div><div class="stat-label">Pedidos</div><div class="stat-value">@report.Orders</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="wallet" Size="20" /></div><div><div class="stat-label">Ticket médio</div><div class="stat-value">@Formatting.Money(report.AverageTicket)</div></div></div></div>
+        <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="x" Size="20" /></div><div><div class="stat-label">Cancelados</div><div class="stat-value">@report.Canceled</div></div></div></div>
+    </div>
+
+    @if (report.Orders == 0)
+    {
+        <div class="section-card empty-state">
+            <div class="icon-wrap"><Icon Name="chart" Size="26" /></div>
+            <strong>Nenhuma venda neste período</strong>
+            Escolha outro período acima.
+        </div>
+    }
+    else
+    {
+        <div class="section-card mb-4">
+            <h2 class="card-title-sm">Faturamento por dia</h2>
+            @{ var maxDay = Math.Max(1m, report.ByDay.Max(d => d.Revenue)); }
+            <div class="bars bars-days" role="img" aria-label="Faturamento por dia">
+                @foreach (var d in report.ByDay)
+                {
+                    <div class="bar-col" title="@Billing.DateText(d.Day): @Formatting.Money(d.Revenue) · @d.Orders @(d.Orders == 1 ? "pedido" : "pedidos")">
+                        <div class="bar" style="height:@Pct(d.Revenue, maxDay)%"></div>
+                        @if (ShowDayLabel(d.Day)) { <span class="bar-label">@d.Day.ToString("dd/MM")</span> }
+                    </div>
+                }
+            </div>
+            <div class="bars-scale">Maior dia: @Formatting.Money(report.ByDay.Max(d => d.Revenue))</div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <div class="col-lg-7">
+                <div class="section-card h-100">
+                    <h2 class="card-title-sm">Pedidos por horário</h2>
+                    <p class="card-hint">Os horários de pico ajudam a planejar a equipe e a produção.</p>
+                    @{
+                        var firstHour = report.OrdersByHour.ToList().FindIndex(n => n > 0);
+                        var lastHour = report.OrdersByHour.ToList().FindLastIndex(n => n > 0);
+                        var maxHour = Math.Max(1, report.OrdersByHour.Max());
+                    }
+                    <div class="bars bars-hours" role="img" aria-label="Pedidos por horário">
+                        @for (var h = firstHour; h <= lastHour; h++)
+                        {
+                            var n = report.OrdersByHour[h];
+                            <div class="bar-col" title="@(h)h: @n @(n == 1 ? "pedido" : "pedidos")">
+                                <div class="bar @(n == maxHour ? "peak" : "")" style="height:@Pct(n, maxHour)%"></div>
+                                <span class="bar-label">@(h)h</span>
+                            </div>
+                        }
+                    </div>
+                    <div class="bars-scale">Pico: @(report.OrdersByHour.ToList().IndexOf(maxHour))h, com @maxHour @(maxHour == 1 ? "pedido" : "pedidos")</div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="section-card h-100">
+                    <h2 class="card-title-sm">Pedidos por dia da semana</h2>
+                    @{ var maxWeek = Math.Max(1, report.OrdersByWeekday.Max()); }
+                    <div class="hbars">
+                        @for (var i = 0; i < 7; i++)
+                        {
+                            var n = report.OrdersByWeekday[i];
+                            <div class="hbar-row">
+                                <span class="hbar-name">@StoreHours.FullName(StoreHours.Week[i])</span>
+                                <span class="hbar-track"><span class="hbar" style="width:@Pct(n, maxWeek)%"></span></span>
+                                <span class="hbar-value">@n</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="section-card h-100">
+                    <h2 class="card-title-sm mb-3">Mais vendidos</h2>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead><tr><th>Produto</th><th class="text-end">Qtd.</th><th class="text-end">Vendido</th></tr></thead>
+                            <tbody>
+                                @{ var rank = 1; }
+                                @foreach (var p in report.TopProducts)
+                                {
+                                    <tr><td><span class="text-muted me-2">@(rank++)º</span>@p.Name</td><td class="text-end fw-semibold">@p.Quantity</td><td class="text-end">@Formatting.Money(p.Revenue)</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="section-card h-100">
+                    <h2 class="card-title-sm mb-3">Por forma de pedido</h2>
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Canal</th><th class="text-end">Pedidos</th><th class="text-end">Vendido</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in report.Channels)
+                            {
+                                <tr><td>@c.Channel</td><td class="text-end">@c.Orders</td><td class="text-end">@Formatting.Money(c.Revenue)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                    <div class="small text-muted mt-3">
+                        Taxas de entrega: @Formatting.Money(report.DeliveryFees)
+                        @if (report.Discounts > 0) { <text> · Descontos de cupom: @Formatting.Money(report.Discounts)</text> }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private static readonly (string Key, string Label)[] Periods =
+    [
+        ("7d", "Últimos 7 dias"),
+        ("30d", "Últimos 30 dias"),
+        ("mes", "Este mês"),
+        ("mes-passado", "Mês passado"),
+    ];
+
+    private string period = "7d";
+    private SalesReport? report;
+
+    protected override async Task OnStoreInitializedAsync() => await Load();
+
+    private async Task SetPeriod(string key)
+    {
+        period = key;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        var today = Billing.Today(DateTimeOffset.UtcNow);
+        var month = new DateOnly(today.Year, today.Month, 1);
+        var (from, to) = period switch
+        {
+            "30d" => (today.AddDays(-29), today),
+            "mes" => (month, today),
+            "mes-passado" => (month.AddMonths(-1), month.AddDays(-1)),
+            _ => (today.AddDays(-6), today),
+        };
+        report = await ReportSvc.GetAsync(StoreId, from, to);
+    }
+
+    /// <summary>Altura/largura da barra (mínimo de 2% para não sumir quando há venda).</summary>
+    private static string Pct(decimal value, decimal max) =>
+        (value <= 0 ? 0 : Math.Max(2m, value / max * 100m)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Em períodos longos, rotula só alguns dias para não encavalar.</summary>
+    private bool ShowDayLabel(DateOnly day)
+    {
+        var count = report!.ByDay.Count;
+        if (count <= 10) return true;
+        var index = day.DayNumber - report.From.DayNumber;
+        return index % (count <= 31 ? 5 : 10) == 0 || day == report.To;
+    }
+}

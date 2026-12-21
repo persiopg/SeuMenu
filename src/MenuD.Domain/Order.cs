@@ -1,4 +1,4 @@
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 public class Order : Entity
 {
@@ -26,6 +26,10 @@ public class Order : Entity
     /// <summary>Prêmio da carteirinha usado neste pedido (texto da época), entregue junto.</summary>
     public string? RewardRedeemed { get; set; }
 
+    /// <summary>Cupom usado (código da época).</summary>
+    public string? CouponCode { get; set; }
+    public decimal Discount { get; set; }
+
     public decimal Subtotal { get; set; }
     public decimal DeliveryFee { get; set; }
     public decimal Total { get; set; }
@@ -38,7 +42,8 @@ public class Order : Entity
     {
         Subtotal = Items.Sum(i => i.LineTotal);
         DeliveryFee = Fulfillment == FulfillmentType.Delivery ? deliveryFee : 0m;
-        Total = Subtotal + DeliveryFee;
+        Discount = Math.Clamp(Discount, 0m, Subtotal + DeliveryFee);
+        Total = Subtotal + DeliveryFee - Discount;
     }
 }
 
@@ -76,6 +81,11 @@ public class OrderItem : Entity
     public Guid OrderId { get; set; }
     public Guid ProductId { get; set; }
     public string ProductName { get; set; } = "";
+    /// <summary>Tamanho escolhido (ex.: "Grande").</summary>
+    public string? SizeName { get; set; }
+    /// <summary>Meio a meio: o segundo sabor.</summary>
+    public Guid? SecondFlavorId { get; set; }
+    public string? SecondFlavorName { get; set; }
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
     public string? Notes { get; set; }
@@ -85,6 +95,15 @@ public class OrderItem : Entity
     /// <summary>Preço de uma unidade com adicionais.</summary>
     public decimal UnitTotal => UnitPrice + Addons.Sum(a => a.UnitPrice * a.Quantity);
     public decimal LineTotal => UnitTotal * Quantity;
+
+    /// <summary>Nome para mostrar: "Pizza Calabresa (Grande)" ou "1/2 Calabresa + 1/2 Mussarela (Grande)".</summary>
+    public string Title => Describe(ProductName, SecondFlavorName, SizeName);
+
+    public static string Describe(string product, string? secondFlavor, string? size)
+    {
+        var name = string.IsNullOrEmpty(secondFlavor) ? product : $"1/2 {product} + 1/2 {secondFlavor}";
+        return string.IsNullOrEmpty(size) ? name : $"{name} ({size})";
+    }
 }
 
 public class OrderItemAddon : Entity
@@ -121,12 +140,57 @@ public static class OrderFlow
 {
     public const int MaxReasonLength = 300;
 
+    /// <summary>Status na ordem do fluxo (para listas e filtros).</summary>
+    public static readonly OrderStatus[] Ordered =
+        [OrderStatus.Sent, OrderStatus.Confirmed, OrderStatus.Ready, OrderStatus.Completed, OrderStatus.Canceled];
+
     private static int Step(OrderStatus s) => s switch
     {
         OrderStatus.Sent => 0,
         OrderStatus.Confirmed => 1,
-        OrderStatus.Completed => 2,
-        _ => 3, // cancelado
+        OrderStatus.Ready => 2,
+        OrderStatus.Completed => 3,
+        _ => 4, // cancelado
+    };
+
+    /// <summary>Nome do status no painel.</summary>
+    public static string Label(OrderStatus s) => s switch
+    {
+        OrderStatus.Sent => "Recebido",
+        OrderStatus.Confirmed => "Em preparo",
+        OrderStatus.Ready => "Pronto",
+        OrderStatus.Completed => "Concluído",
+        OrderStatus.Canceled => "Cancelado",
+        _ => s.ToString(),
+    };
+
+    /// <summary>Nome do status para o cliente, conforme a forma de receber.</summary>
+    public static string CustomerLabel(OrderStatus s, FulfillmentType f) => s switch
+    {
+        OrderStatus.Sent => "Pedido enviado",
+        OrderStatus.Confirmed => "Em preparo",
+        OrderStatus.Ready => f switch
+        {
+            FulfillmentType.Delivery => "Saiu para entrega",
+            FulfillmentType.Pickup => "Pronto para retirar",
+            _ => "Pronto",
+        },
+        OrderStatus.Completed => f switch
+        {
+            FulfillmentType.Delivery => "Entregue",
+            FulfillmentType.Pickup => "Retirado",
+            _ => "Concluído",
+        },
+        OrderStatus.Canceled => "Cancelado",
+        _ => s.ToString(),
+    };
+
+    /// <summary>Texto do botão "Pronto" no painel, conforme a forma de receber.</summary>
+    public static string ReadyAction(FulfillmentType f) => f switch
+    {
+        FulfillmentType.Delivery => "Saiu para entrega",
+        FulfillmentType.Pickup => "Pronto para retirar",
+        _ => "Pronto",
     };
 
     /// <summary>

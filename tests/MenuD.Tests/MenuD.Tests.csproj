@@ -21,8 +21,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\SeuMenu.Infrastructure\SeuMenu.Infrastructure.csproj" />
-    <ProjectReference Include="..\..\src\SeuMenu.Web\SeuMenu.Web.csproj" />
+    <ProjectReference Include="..\..\src\MenuD.Infrastructure\MenuD.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\MenuD.Web\MenuD.Web.csproj" />
   </ItemGroup>
 
 </Project>

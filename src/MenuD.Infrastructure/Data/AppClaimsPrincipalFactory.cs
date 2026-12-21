@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 
-namespace SeuMenu.Infrastructure.Data;
+namespace MenuD.Infrastructure.Data;
 
 /// <summary>Coloca o store_id e o nome do usuário no cookie de login.</summary>
 public class AppClaimsPrincipalFactory(

@@ -1,7 +1,7 @@
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 /// <summary>
-/// Cliente da carteirinha de fidelidade. A conta é do SeuMenu (vale em todas as lojas) e as lojas
+/// Cliente da carteirinha de fidelidade. A conta é do Menu-D (vale em todas as lojas) e as lojas
 /// não veem estes dados: no resgate só aparece o primeiro nome.
 /// </summary>
 public class Customer : Entity

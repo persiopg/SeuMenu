@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 /// <summary>Monta o "Pix copia e cola" estático com valor (padrão BR Code do Banco Central). O mesmo texto vira o QR code.</summary>
 public static class PixCode

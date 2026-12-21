@@ -51,7 +51,11 @@
                 </header>
 
                 <main class="bo-content">
-                    @if (isOwner && context.User.GetStoreId() is { } storeId) { <BillingBanner StoreId="storeId" /> }
+                    @if (isOwner && context.User.GetStoreId() is { } storeId)
+                    {
+                        <BillingBanner StoreId="storeId" />
+                        <NewOrderAlert @rendermode="InteractiveServer" StoreId="storeId" />
+                    }
                     @Body
                 </main>
 
@@ -104,6 +108,8 @@
         new("/painel/cardapio", "Cardápio", "Cardápio", "menu-book"),
         new("/painel/mesas", "Mesas e QR codes", "Mesas", "hash"),
         new("/painel/fidelidade", "Fidelidade", "Selos", "gift"),
+        new("/painel/cupons", "Cupons", "Cupons", "tag", InTabbar: false),
+        new("/painel/relatorios", "Relatórios", "Relatórios", "chart", InTabbar: false),
         new("/painel/loja", "Configurações", "Loja", "store"),
         new("/painel/plano", "Meu plano", "Plano", "wallet", InTabbar: false), // no celular, pelo atalho do Início
     ];

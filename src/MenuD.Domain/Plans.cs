@@ -1,4 +1,4 @@
-namespace SeuMenu.Domain;
+namespace MenuD.Domain;
 
 /// <summary>Plano contratado pela loja. Só o SuperAdmin altera.</summary>
 public enum StorePlan

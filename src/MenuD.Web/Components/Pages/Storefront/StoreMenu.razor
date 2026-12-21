@@ -6,6 +6,7 @@
 @inject StoreService Stores
 @inject OrderService OrderSvc
 @inject LoyaltyService Loyalty
+@inject CouponService CouponSvc
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -44,13 +45,17 @@
                 <div class="sf-store-info">
                     <div class="sf-chips">
                         <span class="sf-chip @(store.IsOpen ? "open" : "closed")"><span class="dot"></span>@(store.IsOpen ? "Aberto agora" : "Fechado")</span>
-                        @if (!string.IsNullOrEmpty(store.OpeningHours))
+                        @if (store.UseSchedule)
+                        {
+                            <span class="sf-chip" title="@StoreHours.Summary(store.OpeningPeriods)"><Icon Name="clock" Size="14" />@StoreHours.TodayText(store.OpeningPeriods, DateTimeOffset.UtcNow)</span>
+                        }
+                        else if (!string.IsNullOrEmpty(store.OpeningHours))
                         {
                             <span class="sf-chip"><Icon Name="clock" Size="14" />@store.OpeningHours</span>
                         }
                         @if (!dineIn && store.AcceptsDelivery)
                         {
-                            <span class="sf-chip"><Icon Name="bike" Size="14" />@(store.DeliveryFee > 0 ? $"Entrega {Formatting.Money(store.DeliveryFee)}" : "Entrega grátis")</span>
+                            <span class="sf-chip"><Icon Name="bike" Size="14" />@DeliveryChip</span>
                         }
                         @if (!dineIn && store.AcceptsPickup)
                         {
@@ -93,9 +98,14 @@
                     }
                 </div>
             </div>
+            @if (lastOrder is not null && !dineIn)
+            {
+                <a class="sf-track-banner" href="@TrackUrl(lastOrder.Id)"><Icon Name="receipt" Size="16" /><span>Acompanhe seu pedido <strong>#@lastOrder.Number</strong></span><Icon Name="chevron-right" Size="14" Class="ms-auto" /></a>
+            }
             @if (!store.IsOpen)
             {
-                <div class="sf-closed-banner"><Icon Name="clock" Size="16" />A loja está fechada agora. Você pode ver o cardápio, mas os pedidos estão pausados.</div>
+                var next = store.UseSchedule ? StoreHours.NextOpeningText(store.OpeningPeriods, DateTimeOffset.UtcNow) : null;
+                <div class="sf-closed-banner"><Icon Name="clock" Size="16" />A loja está fechada agora@(next is null ? "" : $". {next}"). Você pode ver o cardápio, mas os pedidos estão pausados.</div>
             }
             else if (!CanOrder)
             {
@@ -184,51 +194,11 @@
                 <div class="p-4 pb-2">
                     <h3 class="sheet-title">@p.Name</h3>
                     @if (!string.IsNullOrEmpty(p.Description)) { <p class="sheet-desc">@p.Description</p> }
-                    <div class="sheet-price">@Formatting.Money(p.Price)</div>
+                    <div class="sheet-price">@(p.HasSizes ? $"A partir de {Formatting.Money(p.MinPrice)}" : Formatting.Money(p.Price))</div>
 
                     @if (CanOrder)
                     {
-                    if (p.Addons.Count > 0)
-                    {
-                        <div class="option-group">
-                            <div class="option-title">Adicionais <small>opcional</small></div>
-                            @foreach (var a in p.Addons)
-                            {
-                                var qty = editing.Addons.GetValueOrDefault(a.Id);
-                                <div class="option-row">
-                                    <div>
-                                        <div class="fw-semibold">@a.Name</div>
-                                        <div class="option-sub">+ @Formatting.Money(a.Price)</div>
-                                    </div>
-                                    <div class="stepper">
-                                        <button disabled="@(qty == 0)" @onclick="() => editing.Addons[a.Id] = qty - 1" aria-label="Menos"><Icon Name="minus" Size="16" /></button>
-                                        <span>@qty</span>
-                                        <button disabled="@(qty >= a.MaxQuantity)" @onclick="() => editing.Addons[a.Id] = qty + 1" aria-label="Mais"><Icon Name="plus" Size="16" /></button>
-                                    </div>
-                                </div>
-                            }
-                        </div>
-                    }
-
-                    if (p.Ingredients.Count > 0)
-                    {
-                        <div class="option-group">
-                            <div class="option-title">Ingredientes <small>desmarque para tirar</small></div>
-                            @foreach (var i in p.Ingredients)
-                            {
-                                var keep = !editing.RemovedIngredientIds.Contains(i.Id);
-                                <label class="option-row">
-                                    <span class="@(keep ? "" : "text-decoration-line-through text-muted")">@i.Name</span>
-                                    <input type="checkbox" class="form-check-input" checked="@keep" @onchange="() => ToggleIngredient(i.Id)" />
-                                </label>
-                            }
-                        </div>
-                    }
-
-                    <div class="option-group">
-                        <div class="option-title">Alguma observação? <small>opcional</small></div>
-                        <textarea class="form-control mt-2" rows="2" maxlength="300" placeholder="Ex.: carne bem passada" @bind="editing.Notes"></textarea>
-                    </div>
+                        <ItemOptions Item="editing" Changed="StateHasChanged" />
                     }
                 </div>
             </div>
@@ -240,8 +210,8 @@
                     <span>@editing.Quantity</span>
                     <button disabled="@(editing.Quantity >= MaxQty(p, editing.Key))" @onclick="() => editing.Quantity++" aria-label="Mais"><Icon Name="plus" /></button>
                 </div>
-                <button class="btn-brand flex-grow-1" @onclick="ConfirmItem">
-                    <span>@(editingExisting ? "Atualizar" : "Adicionar")</span>
+                <button class="btn-brand flex-grow-1" disabled="@(!editing.IsComplete)" @onclick="ConfirmItem">
+                    <span>@(editing.IsComplete ? editingExisting ? "Atualizar" : "Adicionar" : "Escolha o tamanho")</span>
                     <span>@Formatting.Money(editing.LineTotal)</span>
                 </button>
             </div>
@@ -271,7 +241,7 @@
                         <div class="cart-line">
                             @if (!string.IsNullOrEmpty(item.Product.ImagePath)) { <img src="@item.Product.ImagePath" class="cart-line-img" alt="" /> }
                             <div class="flex-grow-1" role="button" @onclick="() => EditItem(item)">
-                                <div class="cart-line-name">@item.Quantity× @item.Product.Name</div>
+                                <div class="cart-line-name">@item.Quantity× @item.Title</div>
                                 @foreach (var d in item.Describe()) { <div class="cart-line-sub">@d</div> }
                                 <div class="cart-line-edit">Editar</div>
                             </div>
@@ -352,7 +322,7 @@
 
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
-                            <AddressFields Address="customer.Address" ShowReference="true" />
+                            <AddressFields Address="customer.Address" ShowReference="true" Zones="store.DeliveryZones" Changed="StateHasChanged" />
                         }
                         else if (!string.IsNullOrEmpty(store.Address))
                         {
@@ -424,11 +394,40 @@
                         </div>
                     }
 
+                    @if (!dineIn)
+                    {
+                        <div class="checkout-section">
+                            <h4><Icon Name="tag" Size="18" /> Cupom de desconto</h4>
+                            @if (coupon is null)
+                            {
+                                <div class="input-group">
+                                    <input class="form-control text-uppercase" placeholder="Digite o cupom" maxlength="20" aria-label="Cupom de desconto"
+                                           @bind="couponInput" @onkeydown="OnCouponKey" />
+                                    <button class="btn btn-light" disabled="@(string.IsNullOrWhiteSpace(couponInput) || checkingCoupon)" @onclick="ApplyCoupon">Aplicar</button>
+                                </div>
+                                @if (couponError is not null) { <div class="small text-danger mt-1">@couponError</div> }
+                            }
+                            else
+                            {
+                                <div class="coupon-applied">
+                                    <Icon Name="check" Size="16" />
+                                    <span><strong>@coupon.Code</strong> · @Domain.Coupons.Describe(coupon)</span>
+                                    <button class="btn btn-sm btn-link ms-auto" @onclick="RemoveCoupon">Remover</button>
+                                </div>
+                                @if (CouponProblem is { } problem) { <div class="small text-danger mt-1">@problem</div> }
+                            }
+                        </div>
+                    }
+
                     <div class="summary">
                         <div><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
-                            <div><span>Entrega</span><span>@(store.DeliveryFee > 0 ? Formatting.Money(store.DeliveryFee) : "Grátis")</span></div>
+                            <div><span>Entrega</span><span>@(FeeOrNull is { } fee ? fee > 0 ? Formatting.Money(fee) : "Grátis" : "Escolha o bairro")</span></div>
+                        }
+                        @if (Discount > 0)
+                        {
+                            <div class="discount"><span>Desconto (@coupon!.Code)</span><span>-@Formatting.Money(Discount)</span></div>
                         }
                         <div class="total"><span>Total</span><span>@Formatting.Money(Total)</span></div>
                     </div>
@@ -441,7 +440,13 @@
                         <div class="done-icon"><Icon Name="check" Size="34" /></div>
                         <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number gerado!</h3>
                         <p class="text-muted">@(dineIn ? "Envie a mensagem no WhatsApp para a cozinha receber. Depois é só aguardar na mesa." : "Agora é só enviar a mensagem no WhatsApp da loja para confirmar.")</p>
-                        <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@placed.WhatsAppUrl"><Icon Name="whatsapp" /> Abrir WhatsApp</a>
+                        <div class="d-flex flex-column align-items-center gap-2">
+                            <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@whatsAppUrl"><Icon Name="whatsapp" /> Abrir WhatsApp</a>
+                            @if (!dineIn)
+                            {
+                                <a class="btn btn-link link-brand fw-semibold text-decoration-none" href="@TrackUrl(placed.Order.Id)"><Icon Name="receipt" Size="16" /> Acompanhar o pedido</a>
+                            }
+                        </div>
                         @if (placed.Order.RewardRedeemed is not null)
                         {
                             <div class="loyalty-note ready mx-auto mt-4"><Icon Name="gift" Size="16" /> Seu prêmio vem junto: <strong>@placed.Order.RewardRedeemed</strong></div>
@@ -526,11 +531,30 @@
     private PlacedOrder? placed;
 
     // Sacolas separadas: o que o cliente montou no delivery não aparece na mesa e vice-versa.
-    private string CartKey => dineIn ? $"seumenu:cart:{store!.Slug}:mesa" : $"seumenu:cart:{store!.Slug}";
-    private const string CustomerKey = "seumenu:customer";
+    private string CartKey => dineIn ? $"menud:cart:{store!.Slug}:mesa" : $"menud:cart:{store!.Slug}";
+    private const string CustomerKey = "menud:customer";
+    private string LastOrderKey => $"menud:last-order:{store!.Slug}";
+
+    // Cupom: conferido ao aplicar; o desconto acompanha a sacola e o servidor confere de novo ao enviar.
+    private string? couponInput;
+    private Coupon? coupon;
+    private string? couponError;
+    private bool checkingCoupon;
+    /// <summary>Pedido recente feito neste navegador (atalho para acompanhar).</summary>
+    private SavedOrder? lastOrder;
+    private string? whatsAppUrl;
 
     private decimal Subtotal => cart.Sum(i => i.LineTotal);
-    private decimal Total => Subtotal + (fulfillment == FulfillmentType.Delivery ? store!.DeliveryFee : 0m);
+    /// <summary>Taxa de entrega para o bairro digitado. Null = bairro não atendido.</summary>
+    private decimal? FeeOrNull => fulfillment == FulfillmentType.Delivery ? store!.DeliveryFeeFor(customer.Address.Neighborhood) : 0m;
+    private decimal Fee => FeeOrNull ?? 0m;
+    private string? CouponProblem => coupon is null ? null : Domain.Coupons.Problem(coupon, Subtotal, fulfillment, Billing.Today(DateTimeOffset.UtcNow));
+    private decimal Discount => coupon is null || CouponProblem is not null ? 0m : Domain.Coupons.Discount(coupon, Subtotal, Fee);
+    private decimal Total => Subtotal + Fee - Discount;
+    private string DeliveryChip => store!.DeliveryZones.Count > 0
+        ? store.MinDeliveryFee > 0 ? $"Entrega a partir de {Formatting.Money(store.MinDeliveryFee)}" : "Entrega grátis em alguns bairros"
+        : store.DeliveryFee > 0 ? $"Entrega {Formatting.Money(store.DeliveryFee)}" : "Entrega grátis";
+    private string TrackUrl(Guid orderId) => $"/{store!.Slug}/pedido/{orderId:N}";
     private bool MeetsMinimum => dineIn || Subtotal >= store!.MinimumOrder;
     private bool CanCheckout => store!.IsOpen && CanOrder && cart.Count > 0 && MeetsMinimum;
 
@@ -582,6 +606,12 @@
             var savedCustomer = await JS.TryInvokeAsync<string?>("localStorage.getItem", CustomerKey);
             if (!string.IsNullOrEmpty(savedCustomer))
                 customer = JsonSerializer.Deserialize<SavedCustomer>(savedCustomer, Json) ?? new();
+
+            // Mostra o atalho por 12 horas depois do pedido.
+            var savedOrder = await JS.TryInvokeAsync<string?>("localStorage.getItem", LastOrderKey);
+            if (!string.IsNullOrEmpty(savedOrder) && JsonSerializer.Deserialize<SavedOrder>(savedOrder, Json) is { } o
+                && DateTimeOffset.UtcNow - o.CreatedAt < TimeSpan.FromHours(12))
+                lastOrder = o;
         }
         catch (JsonException) { /* dado antigo/corrompido: ignora */ }
         StateHasChanged();
@@ -603,26 +633,13 @@
     private void EditItem(CartItem item)
     {
         editingExisting = true;
-        editing = new CartItem
-        {
-            Key = item.Key,
-            Product = item.Product,
-            Quantity = item.Quantity,
-            Notes = item.Notes,
-            Addons = new(item.Addons),
-            RemovedIngredientIds = [.. item.RemovedIngredientIds],
-        };
+        editing = item.Copy();
         view = View.Menu;
-    }
-
-    private void ToggleIngredient(Guid id)
-    {
-        if (!editing!.RemovedIngredientIds.Remove(id)) editing.RemovedIngredientIds.Add(id);
     }
 
     private async Task ConfirmItem()
     {
-        if (editing is null) return;
+        if (editing is null || !editing.IsComplete) return;
         if (editing.Quantity < 1 || editing.Quantity > MaxQty(editing.Product, editing.Key)) return;
         var index = cart.FindIndex(i => i.Key == editing.Key);
         if (index >= 0) cart[index] = editing; else cart.Add(editing);
@@ -660,6 +677,7 @@
             // Vem do login (cookie), não de algo que o navegador mande.
             CustomerId = loyaltyCard?.CustomerId,
             UseReward = useReward && loyaltyCard is { RewardAvailable: true },
+            CouponCode = dineIn ? null : coupon?.Code,
         };
 
         var result = await OrderSvc.PlaceOrderAsync(Slug, request);
@@ -670,29 +688,54 @@
             return;
         }
 
-        placed = result.Value;
+        placed = result.Value!;
+        // Na mesa o cliente está na loja; fora dela, a mensagem leva o link para acompanhar.
+        whatsAppUrl = dineIn ? placed.WhatsAppUrl
+            : WhatsAppMessageBuilder.BuildUrl(store!, placed.Order, Nav.BaseUri.TrimEnd('/') + TrackUrl(placed.Order.Id));
         cart.Clear();
         useReward = false;
+        coupon = null;
+        couponInput = null;
         if (loyaltyCard is not null) loyaltyCard = await Loyalty.GetCardAsync(store!.Id, loyaltyCard.CustomerId);
         view = View.Done;
         await JS.TryInvokeVoidAsync("localStorage.removeItem", CartKey);
         await JS.TryInvokeVoidAsync("localStorage.setItem", CustomerKey, JsonSerializer.Serialize(customer, Json));
-        await JS.TryInvokeVoidAsync("open", placed!.WhatsAppUrl, "_self");
+        if (!dineIn)
+        {
+            lastOrder = new SavedOrder { Id = placed.Order.Id, Number = placed.Order.Number, CreatedAt = placed.Order.CreatedAt };
+            await JS.TryInvokeVoidAsync("localStorage.setItem", LastOrderKey, JsonSerializer.Serialize(lastOrder, Json));
+        }
+        await JS.TryInvokeVoidAsync("open", whatsAppUrl, "_self");
     }
 
-    private bool Matches(Product p, Category c)
+    private async Task OnCouponKey(KeyboardEventArgs e)
     {
-        var term = Normalize(search!.Trim());
-        return Normalize(p.Name).Contains(term) || Normalize(c.Name).Contains(term)
-            || (p.Description is { } d && Normalize(d).Contains(term));
+        if (e.Key == "Enter") await ApplyCoupon();
+    }
+
+    private async Task ApplyCoupon()
+    {
+        if (string.IsNullOrWhiteSpace(couponInput)) return;
+        checkingCoupon = true;
+        couponError = null;
+        var result = await CouponSvc.CheckAsync(store!.Id, couponInput, Subtotal, Fee, fulfillment, customer.Phone);
+        checkingCoupon = false;
+        if (result.Succeeded) coupon = result.Value!.Coupon;
+        else couponError = result.Errors.FirstOrDefault();
+    }
+
+    private void RemoveCoupon()
+    {
+        coupon = null;
+        couponError = null;
     }
 
     /// <summary>Busca sem diferenciar maiúsculas nem acentos ("hamburguer" acha "Hambúrguer").</summary>
-    private static string Normalize(string text)
+    private bool Matches(Product p, Category c)
     {
-        var decomposed = text.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
-        return new string(decomposed.Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
-            != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+        var term = TextSearch.Normalize(search);
+        return TextSearch.Normalize(p.Name).Contains(term) || TextSearch.Normalize(c.Name).Contains(term)
+            || (p.Description is { } d && TextSearch.Normalize(d).Contains(term));
     }
 
     private void ClearSearch() => search = null;
@@ -702,7 +745,7 @@
             <div class="product-name">@p.Name</div>
             @if (!string.IsNullOrEmpty(p.Description)) { <div class="product-desc">@p.Description</div> }
             <div class="product-price">
-                @if (p.IsAvailable) { @Formatting.Money(p.Price) }
+                @if (p.IsAvailable) { @(p.HasSizes ? $"A partir de {Formatting.Money(p.MinPrice)}" : Formatting.Money(p.Price)) }
                 else { <span class="sold-out">Esgotado</span> }
             </div>
         </div>

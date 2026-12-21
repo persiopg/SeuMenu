@@ -1,6 +1,6 @@
 // Pequenos utilitários de interface. Funcionam sozinhos (sem chamada do Blazor),
 // porque o Blazor pode recriar o DOM a qualquer momento.
-window.seuMenu = (() => {
+window.menuD = (() => {
     let scheduled = false;
     let lastActive = null;
 
@@ -53,6 +53,79 @@ window.seuMenu = (() => {
         catch { return false; }
     }
 
+    /*
+     * Aviso de pedido novo (painel). O navegador só deixa tocar som depois de um clique na página,
+     * então qualquer clique no painel já libera o som.
+     */
+    let audio = null;
+    function audioContext() {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!audio && Ctx) audio = new Ctx();
+        return audio;
+    }
+    document.addEventListener("pointerdown", () => {
+        if (!document.querySelector("[data-order-alert]")) return;
+        try { audioContext()?.resume(); } catch { /* sem som */ }
+    }, true);
+
+    function soundReady() { return !!audio && audio.state === "running"; }
+
+    async function enableSound() {
+        try { await audioContext()?.resume(); } catch { /* sem som */ }
+        if ("Notification" in window && Notification.permission === "default") {
+            try { await Notification.requestPermission(); } catch { /* ignorado */ }
+        }
+        chime();
+        return soundReady();
+    }
+
+    function chime() {
+        const c = audio;
+        if (!c || c.state !== "running") return false;
+        const start = c.currentTime;
+        [880, 1175, 1568].forEach((freq, i) => {
+            const t = start + i * 0.18;
+            const osc = c.createOscillator();
+            const gain = c.createGain();
+            osc.type = "sine";
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.4);
+            osc.connect(gain).connect(c.destination);
+            osc.start(t);
+            osc.stop(t + 0.45);
+        });
+        return true;
+    }
+
+    let baseTitle = null, blink = null;
+    /** Toca o som, pisca o título da aba e, com a aba escondida, mostra notificação. Devolve true se o som tocou. */
+    async function orderAlert(text, count) {
+        if (audio && audio.state === "suspended") { try { await audio.resume(); } catch { /* bloqueado */ } }
+        const played = chime();
+        if (baseTitle === null) baseTitle = document.title;
+        clearInterval(blink);
+        let on = false;
+        blink = setInterval(() => { on = !on; document.title = on ? `(${count}) ${text}!` : baseTitle; }, 1000);
+        if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+            try { new Notification("Menu-D", { body: text, tag: "menud-order" }); } catch { /* ignorado */ }
+        }
+        return played;
+    }
+
+    function clearAlert() {
+        clearInterval(blink);
+        blink = null;
+        if (baseTitle !== null) document.title = baseTitle;
+        baseTitle = null;
+    }
+
+    // Página de impressão: abre a janela de imprimir sozinha.
+    window.addEventListener("load", () => {
+        if (document.querySelector("[data-autoprint]")) setTimeout(() => window.print(), 300);
+    });
+
     /**
      * Campos de valor (data-money): o que se digita entra como centavos, da direita para a esquerda.
      * Como o script troca o texto, o navegador pode não disparar "change" sozinho: avisamos o Blazor ao sair do campo.
@@ -85,5 +158,5 @@ window.seuMenu = (() => {
     document.addEventListener("focusout", e => { if (isMoney(e.target)) commitMoney(e.target); }, true);
     document.addEventListener("keydown", e => { if (e.key === "Enter" && isMoney(e.target)) commitMoney(e.target); }, true);
 
-    return { copy };
+    return { copy, soundReady, enableSound, orderAlert, clearAlert };
 })();

@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Domain;
+using MenuD.Infrastructure.Data;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 /// <summary>Gestão do cardápio pelo lojista. Toda operação é filtrada por storeId.</summary>
 public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
@@ -16,6 +16,7 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
             .ToListAsync(ct);
         var products = await db.Products.AsNoTracking()
             .Where(p => p.StoreId == storeId)
+            .Include(p => p.Sizes)
             .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
             .ToListAsync(ct);
         foreach (var c in categories)
@@ -38,6 +39,8 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
         }
         category.Name = input.Name.Trim();
         category.IsActive = input.IsActive;
+        category.AllowsHalf = input.AllowsHalf;
+        category.HalfPricing = Enum.IsDefined(input.HalfPricing) ? input.HalfPricing : HalfPricing.Highest;
         await db.SaveChangesAsync(ct);
         return Result<Category>.Ok(category);
     }
@@ -76,6 +79,7 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
         return await db.Products.AsNoTracking()
             .Include(p => p.Addons.OrderBy(a => a.Name))
             .Include(p => p.Ingredients.OrderBy(i => i.Name))
+            .Include(p => p.Sizes.OrderBy(s => s.SortOrder))
             .AsSplitQuery()
             .FirstOrDefaultAsync(p => p.Id == productId && p.StoreId == storeId, ct);
     }
@@ -90,6 +94,10 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
             errors.Add("Cada adicional precisa de nome, preço ≥ 0 e quantidade máxima ≥ 1.");
         if (input.Ingredients.Any(i => string.IsNullOrWhiteSpace(i.Name)))
             errors.Add("Ingredientes removíveis precisam de nome.");
+        if (input.Sizes.Any(s => string.IsNullOrWhiteSpace(s.Name) || s.Price < 0))
+            errors.Add("Cada tamanho precisa de nome e preço.");
+        else if (input.Sizes.GroupBy(s => s.Name.Trim().ToLowerInvariant()).Any(g => g.Count() > 1))
+            errors.Add("Há tamanhos com o mesmo nome.");
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (!await db.Categories.AnyAsync(c => c.Id == input.CategoryId && c.StoreId == storeId, ct))
@@ -97,7 +105,7 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
         if (errors.Count > 0) return Result<Product>.Fail(errors);
 
         var product = await db.Products
-            .Include(p => p.Addons).Include(p => p.Ingredients)
+            .Include(p => p.Addons).Include(p => p.Ingredients).Include(p => p.Sizes)
             .FirstOrDefaultAsync(p => p.Id == input.Id && p.StoreId == storeId, ct);
         // Só trava ao colocar mais um no ar: quem já passou do limite (mudou de plano) ainda edita o que tem.
         if (input.IsActive && product is not { IsActive: true } && await ProductLimitErrorAsync(db, storeId, ct) is { } limitError)
@@ -117,7 +125,7 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
         product.IsActive = input.IsActive;
         product.SortOrder = input.SortOrder;
 
-        SyncChildren(db, product.Addons, input.Addons, a => a.Id, (target, source) =>
+        EfSync.SyncChildren(db, product.Addons, input.Addons, a => a.Id, (target, source) =>
         {
             target.Name = source.Name.Trim();
             target.Price = source.Price;
@@ -125,9 +133,19 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
             target.IsActive = source.IsActive;
         }, source => new ProductAddon { Id = source.Id, ProductId = product.Id });
 
-        SyncChildren(db, product.Ingredients, input.Ingredients, i => i.Id,
+        EfSync.SyncChildren(db, product.Ingredients, input.Ingredients, i => i.Id,
             (target, source) => target.Name = source.Name.Trim(),
             source => new ProductIngredient { Id = source.Id, ProductId = product.Id });
+
+        // Com tamanhos, o preço "base" vira o menor deles (aparece como "a partir de").
+        for (var i = 0; i < input.Sizes.Count; i++) input.Sizes[i].SortOrder = i;
+        EfSync.SyncChildren(db, product.Sizes, input.Sizes, s => s.Id, (target, source) =>
+        {
+            target.Name = source.Name.Trim();
+            target.Price = source.Price;
+            target.SortOrder = source.SortOrder;
+        }, source => new ProductSize { Id = source.Id, ProductId = product.Id });
+        if (input.Sizes.Count > 0) product.Price = input.Sizes.Min(s => s.Price);
 
         try
         {
@@ -187,25 +205,4 @@ public class CatalogService(IDbContextFactory<AppDbContext> dbFactory)
         return product.ImagePath;
     }
 
-    private static void SyncChildren<T>(AppDbContext db, List<T> current, List<T> desired, Func<T, Guid> key,
-        Action<T, T> copy, Func<T, T> create) where T : class
-    {
-        var desiredIds = desired.Select(key).ToHashSet();
-        foreach (var removed in current.Where(c => !desiredIds.Contains(key(c))).ToList())
-        {
-            current.Remove(removed);
-            db.Remove(removed);
-        }
-        foreach (var source in desired)
-        {
-            var target = current.FirstOrDefault(c => key(c) == key(source));
-            if (target is null)
-            {
-                target = create(source);
-                current.Add(target);
-                db.Add(target);
-            }
-            copy(target, source);
-        }
-    }
 }

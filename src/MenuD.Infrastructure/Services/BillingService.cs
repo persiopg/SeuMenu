@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using SeuMenu.Domain;
-using SeuMenu.Infrastructure.Data;
+using MenuD.Domain;
+using MenuD.Infrastructure.Data;
 
-namespace SeuMenu.Infrastructure.Services;
+namespace MenuD.Infrastructure.Services;
 
 public record OwnerContact(string Name, string Email, bool IsBlocked);
 

@@ -1,0 +1,150 @@
+@page "/cadastro"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@inject SignupService SignupSvc
+@inject SignInManager<ApplicationUser> SignIn
+@inject NavigationManager Nav
+
+<PageTitle>Criar minha loja - Menu-D</PageTitle>
+<HeadContent>
+    <meta name="description" content="Crie o cardápio digital da sua loja em minutos. @Billing.TrialDays dias grátis, sem cartão." />
+</HeadContent>
+
+<div class="auth">
+    <aside class="auth-side">
+        <Brand />
+        <div style="position:relative;z-index:1">
+            <h2>Seu cardápio no ar hoje, com @Billing.TrialDays dias grátis.</h2>
+            <p>Sem cartão de crédito e sem comissão por pedido. Depois, é só pagar a mensalidade por Pix.</p>
+            <ul class="auth-points">
+                <li><Icon Name="check" /> Pedidos prontos no seu WhatsApp</li>
+                <li><Icon Name="check" /> Entrega, retirada e mesa (QR code)</li>
+                <li><Icon Name="check" /> Cupons, relatórios e aviso de pedido novo</li>
+            </ul>
+        </div>
+        <small class="text-secondary" style="position:relative;z-index:1">© Menu-D</small>
+    </aside>
+
+    <main class="auth-main">
+        <div class="auth-card">
+            <Brand Class="d-lg-none px-0 mb-4" />
+            <h1 class="mb-1">Criar minha loja</h1>
+            <p class="text-muted mb-4">Leva 1 minuto. Você monta o cardápio logo depois.</p>
+
+            @if (errors is { Count: > 0 })
+            {
+                <div class="alert alert-danger py-2">
+                    @foreach (var e in errors) { <div>@e</div> }
+                </div>
+            }
+
+            <EditForm Model="Input" method="post" OnValidSubmit="CreateAsync" FormName="signup">
+                <DataAnnotationsValidator />
+                <div class="mb-3">
+                    <label class="form-label" for="store">Nome da loja</label>
+                    <InputText id="store" class="form-control" @bind-Value="Input.StoreName" placeholder="Ex.: Pizzaria do Zé" maxlength="120" />
+                    <ValidationMessage For="() => Input.StoreName" class="text-danger small" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="whats">WhatsApp que vai receber os pedidos</label>
+                    <InputText id="whats" class="form-control" @bind-Value="Input.WhatsApp" placeholder="(11) 99999-9999" inputmode="tel" autocomplete="tel" />
+                    <ValidationMessage For="() => Input.WhatsApp" class="text-danger small" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="name">Seu nome</label>
+                    <InputText id="name" class="form-control" @bind-Value="Input.OwnerName" autocomplete="name" maxlength="120" />
+                    <ValidationMessage For="() => Input.OwnerName" class="text-danger small" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="email">E-mail (é o seu login)</label>
+                    <InputText id="email" class="form-control" @bind-Value="Input.Email" autocomplete="username" placeholder="voce@sualoja.com" />
+                    <ValidationMessage For="() => Input.Email" class="text-danger small" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="password">Senha</label>
+                    <InputText id="password" type="password" class="form-control" @bind-Value="Input.Password" autocomplete="new-password" />
+                    <div class="form-text">8 ou mais caracteres, com letra maiúscula, minúscula e número.</div>
+                    <ValidationMessage For="() => Input.Password" class="text-danger small" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="plan">Plano</label>
+                    <InputSelect id="plan" class="form-select" @bind-Value="Input.Plan">
+                        @foreach (var p in Plans.All)
+                        {
+                            <option value="@p.Plan">@p.Name - R$ @p.MonthlyPrice.ToString("0")/mês</option>
+                        }
+                    </InputSelect>
+                    <div class="form-text">Os @Billing.TrialDays primeiros dias são grátis. Dá para trocar de plano depois. <a href="/#planos" target="_blank">Comparar planos</a></div>
+                </div>
+                @* Campo escondido: só robô preenche. *@
+                <div class="hp-field" aria-hidden="true">
+                    <label for="site">Site</label>
+                    <InputText id="site" tabindex="-1" autocomplete="off" @bind-Value="Input.Website" />
+                </div>
+                <div class="form-check mb-4">
+                    <InputCheckbox id="terms" class="form-check-input" @bind-Value="Input.AcceptTerms" />
+                    <label class="form-check-label small" for="terms">Li e concordo com a <a href="/privacidade" target="_blank">Política de Privacidade</a>.</label>
+                    <ValidationMessage For="() => Input.AcceptTerms" class="text-danger small d-block" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg w-100 fs-6">Criar minha loja grátis</button>
+            </EditForm>
+            <p class="text-center small text-muted mt-4 mb-0">Já tem conta? <a href="/login">Entrar</a></p>
+        </div>
+    </main>
+</div>
+
+@code {
+    [SupplyParameterFromForm] private SignupInput Input { get; set; } = default!;
+
+    private IReadOnlyList<string>? errors;
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task CreateAsync()
+    {
+        if (!string.IsNullOrEmpty(Input.Website)) { Nav.NavigateTo("/"); return; } // robô
+
+        var result = await SignupSvc.CreateAsync(new SignupRequest
+        {
+            OwnerName = Input.OwnerName,
+            Email = Input.Email,
+            Password = Input.Password,
+            StoreName = Input.StoreName,
+            WhatsApp = Input.WhatsApp,
+            Plan = Input.Plan,
+        });
+        if (!result.Succeeded)
+        {
+            errors = result.Errors;
+            return;
+        }
+
+        await SignIn.SignInAsync(result.Value!.User, isPersistent: true);
+        Nav.NavigateTo("/painel/cardapio?bemvindo=1");
+    }
+
+    private sealed class SignupInput
+    {
+        [Required(ErrorMessage = "Informe o nome da loja.")]
+        public string StoreName { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe o WhatsApp.")]
+        public string WhatsApp { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe seu nome.")]
+        public string OwnerName { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe o e-mail."), EmailAddress(ErrorMessage = "E-mail inválido.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Crie uma senha.")]
+        public string Password { get; set; } = "";
+
+        public StorePlan Plan { get; set; } = StorePlan.Essencial;
+
+        public string? Website { get; set; }
+
+        [Range(typeof(bool), "true", "true", ErrorMessage = "É preciso concordar com a Política de Privacidade.")]
+        public bool AcceptTerms { get; set; }
+    }
+}
