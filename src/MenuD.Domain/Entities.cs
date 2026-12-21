@@ -58,6 +58,10 @@ public class Store : Entity
     /// <summary>Somente dígitos, com DDI. Ex.: 5511999999999.</summary>
     public string WhatsAppNumber { get; set; } = "";
     public string? Address { get; set; }
+    /// <summary>Cidade da loja, para listar os bairros na taxa de entrega.</summary>
+    public string? City { get; set; }
+    /// <summary>UF, ex.: "SP".</summary>
+    public string? State { get; set; }
     /// <summary>Horário em texto livre (usado quando o horário automático está desligado).</summary>
     public string? OpeningHours { get; set; }
     /// <summary>Chave geral "recebendo pedidos". Com o horário automático, a loja só abre dentro dos horários E com esta chave ligada.</summary>
@@ -113,8 +117,8 @@ public class Store : Entity
 
     public DeliveryZone? FindZone(string? neighborhood)
     {
-        var key = TextSearch.Normalize(neighborhood);
-        return key.Length == 0 ? null : DeliveryZones.FirstOrDefault(z => TextSearch.Normalize(z.Name) == key);
+        var key = Neighborhoods.Key(neighborhood);
+        return key.Length == 0 ? null : DeliveryZones.FirstOrDefault(z => Neighborhoods.Key(z.Name) == key);
     }
 
     /// <summary>Menor taxa (para mostrar "Entrega a partir de").</summary>

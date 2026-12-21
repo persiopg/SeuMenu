@@ -70,6 +70,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             e.Property(s => s.SecondaryColor).HasMaxLength(9);
             e.Property(s => s.WhatsAppNumber).HasMaxLength(20);
             e.Property(s => s.Address).HasMaxLength(250);
+            e.Property(s => s.City).HasMaxLength(100);
+            e.Property(s => s.State).HasMaxLength(2);
             e.Property(s => s.OpeningHours).HasMaxLength(250);
             e.Property(s => s.PixKey).HasMaxLength(120);
             e.Property(s => s.LogoPath).HasMaxLength(300);

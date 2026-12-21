@@ -1,0 +1,260 @@
+@* Taxa por bairro: escolhe a cidade uma vez, busca e toca no bairro para adicionar com a taxa. *@
+@inject CepService Cep
+
+@if (neighborhoods is null)
+{
+    <label class="form-label" for="zonecity">Cidade da loja</label>
+    <input id="zonecity" class="form-control" placeholder="Digite a cidade" autocomplete="off" disabled="@loading"
+           @bind="cityTerm" @bind:event="oninput" @bind:after="OnCityTyped" @onkeydown="OnCityKey" />
+    @if (loading)
+    {
+        <div class="small text-muted mt-2" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Buscando os bairros de @Store.City...</div>
+    }
+    else if (cities.Count > 0)
+    {
+        <div class="customer-suggest">
+            @foreach (var c in cities)
+            {
+                <button type="button" @key="c.Label" @onclick="() => PickCityAsync(c)">@c.Label</button>
+            }
+        </div>
+    }
+    else if ((cityTerm ?? "").Trim().Length >= 3 && message is null)
+    {
+        <div class="small text-muted mt-2">Nenhuma cidade com esse nome.</div>
+    }
+}
+else
+{
+    <div class="d-flex align-items-center gap-2 mb-2 small">
+        <span><Icon Name="map-pin" Size="14" /> <strong>@Store.City - @Store.State</strong></span>
+        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" @onclick="ChangeCity">Trocar cidade</button>
+    </div>
+    <div class="row g-2">
+        <div class="col-7">
+            <label class="form-label" for="zonesearch">Bairro ou CEP</label>
+            <input id="zonesearch" class="form-control form-control-sm" placeholder="Buscar" autocomplete="off" maxlength="100"
+                   @bind="term" @bind:event="oninput" @bind:after="OnTermTyped" @onkeydown="OnTermKey" />
+        </div>
+        <div class="col-5">
+            <label class="form-label" for="zonefee">Taxa ao adicionar</label>
+            <MoneyInput id="zonefee" Small="true" @bind-Value="fee" />
+        </div>
+    </div>
+    var visible = Visible();
+    <div class="zone-list mt-2">
+        @foreach (var name in visible)
+        {
+            var zone = Store.FindZone(name);
+            <label class="zone-option" @key="name">
+                <input type="checkbox" class="form-check-input" checked="@(zone is not null)" @onchange="() => ToggleAsync(name)" />
+                <span>@name</span>
+                @if (zone is not null) { <small class="text-muted ms-auto">@FeeText(zone.Fee)</small> }
+            </label>
+        }
+        @if (CanAddTyped)
+        {
+            <button type="button" class="zone-option zone-add" @onclick="() => ToggleAsync(CleanTerm)"><Icon Name="plus" Size="14" /> <span>Não achou? Adicionar "@CleanTerm"</span></button>
+        }
+        else if (visible.Count == 0)
+        {
+            <div class="small text-muted p-2">@(lookingCep ? "Buscando o CEP..." : "Digite o nome do bairro para adicionar.")</div>
+        }
+    </div>
+}
+@if (message is not null) { <div class="small text-danger mt-2" role="status">@message</div> }
+
+@if (Store.DeliveryZones.Count > 0)
+{
+    <div class="fw-bold small mt-3 mb-2">Bairros atendidos (@Store.DeliveryZones.Count)</div>
+    @foreach (var z in Store.DeliveryZones.OrderBy(z => TextSearch.Normalize(z.Name), StringComparer.Ordinal))
+    {
+        <div class="row g-2 align-items-center mb-2" @key="z">
+            <div class="col small">@z.Name</div>
+            <div class="col-4"><MoneyInput Small="true" aria-label="@($"Taxa de {z.Name}")" @bind-Value="z.Fee" /></div>
+            <div class="col-auto"><button type="button" class="btn btn-sm btn-icon btn-ghost-danger" title="@($"Remover {z.Name}")" aria-label="@($"Remover {z.Name}")" @onclick="() => RemoveAsync(z)"><Icon Name="x" Size="14" /></button></div>
+        </div>
+    }
+}
+
+<button type="button" class="btn btn-sm btn-link p-0 mt-2 text-decoration-none" @onclick="() => bulkOpen = !bulkOpen">Já tenho a lista pronta, quero colar</button>
+@if (bulkOpen)
+{
+    <div class="mt-2">
+        <textarea class="form-control form-control-sm" rows="4" aria-label="Lista de bairros" placeholder="Um bairro por linha. Com taxa própria: Centro; 5,00" @bind="bulkText"></textarea>
+        <div class="d-flex gap-2 align-items-center mt-2 flex-wrap">
+            <span class="small text-muted">Taxa de quem não tiver valor:</span>
+            <div style="width:120px"><MoneyInput Small="true" aria-label="Taxa padrão da lista" @bind-Value="fee" /></div>
+            <button type="button" class="btn btn-sm btn-primary" @onclick="AddBulkAsync">Adicionar</button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Store Store { get; set; } = default!;
+    /// <summary>Avisa a página que a lista mudou.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private string? cityTerm;
+    private IReadOnlyList<City> cities = [];
+    private IReadOnlyList<string>? neighborhoods;
+    private bool loading;
+
+    private string? term;
+    /// <summary>Bairro do CEP digitado na busca.</summary>
+    private string? cepNeighborhood;
+    private bool lookingCep;
+    private decimal fee;
+    private string? message;
+
+    private bool bulkOpen;
+    private string? bulkText;
+
+    protected override void OnInitialized() => fee = Store.DeliveryFee;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        if (Store.City is null)
+        {
+            // O endereço da loja pode já dizer a cidade pelo CEP: não pergunta de novo.
+            var found = System.Text.RegularExpressions.Regex.Match(Store.Address ?? "", @"\b\d{5}-?\d{3}\b");
+            if (found.Success && await Cep.LookupAsync(found.Value) is { City: { } city, State: { } state }) (Store.City, Store.State) = (city, state);
+        }
+        if (Store.City is not null) await LoadAsync();
+    }
+
+    // ---------- Cidade ----------
+
+    private async Task OnCityTyped()
+    {
+        message = null;
+        cities = [];
+        if (!IsCep(cityTerm))
+        {
+            cities = Cities.Search(cityTerm, Cities.StateOfPhone(Store.WhatsAppNumber)); // o DDD da loja diz o estado
+            return;
+        }
+        // Digitou um CEP aqui: abre a cidade já mostrando o bairro dele.
+        var typed = cityTerm;
+        var place = await Cep.LookupAsync(typed);
+        if (cityTerm != typed) return;
+        if (place is not { City: { } city, State: { } state })
+        {
+            message = place.Status == CepStatus.Unavailable ? "Busca de CEP fora do ar. Digite o nome da cidade." : "CEP não encontrado. Digite o nome da cidade.";
+            return;
+        }
+        await PickCityAsync(new City(city, state));
+        if (neighborhoods is null) return;
+        term = typed;
+        await OnTermTyped();
+    }
+
+    private Task OnCityKey(KeyboardEventArgs e) => e.Key == "Enter" && cities.Count > 0 ? PickCityAsync(cities[0]) : Task.CompletedTask;
+
+    private Task PickCityAsync(City city)
+    {
+        (Store.City, Store.State) = (city.Name, city.State);
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        message = null;
+        cities = [];
+        loading = true;
+        StateHasChanged();
+        neighborhoods = await Cep.ListNeighborhoodsAsync(Store.State!, Store.City!);
+        loading = false;
+        if (neighborhoods is null)
+        {
+            // Sem o serviço ainda dá para digitar os bairros.
+            neighborhoods = [];
+            message = "Não conseguimos listar os bairros agora. Digite o nome para adicionar.";
+        }
+        StateHasChanged();
+    }
+
+    private void ChangeCity()
+    {
+        neighborhoods = null;
+        cityTerm = term = message = cepNeighborhood = null;
+    }
+
+    // ---------- Bairros ----------
+
+    private static bool IsCep(string? text) => DeliveryAddress.FormatZipCode(text) is not null && !text!.Any(char.IsLetter);
+    private string CleanTerm => string.Join(' ', (term ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    private bool CanAddTyped => CleanTerm.Length >= 2 && CleanTerm.Any(char.IsLetter)
+        && !neighborhoods!.Any(n => Neighborhoods.Same(n, CleanTerm)) && Store.FindZone(CleanTerm) is null;
+
+    private List<string> Visible()
+    {
+        if (IsCep(term)) return cepNeighborhood is null ? [] : [cepNeighborhood];
+        return CleanTerm.Length == 0 ? neighborhoods!.ToList() : neighborhoods!.Where(n => Neighborhoods.Matches(n, CleanTerm)).ToList();
+    }
+
+    private async Task OnTermTyped()
+    {
+        message = null;
+        cepNeighborhood = null;
+        if (!IsCep(term)) return;
+        var typed = term;
+        lookingCep = true;
+        var place = await Cep.LookupAsync(typed);
+        lookingCep = false;
+        if (term != typed) return; // mudou enquanto buscava
+        if (place.Status == CepStatus.Unavailable) message = "Busca de CEP fora do ar. Procure pelo nome.";
+        else if (place.Status != CepStatus.Found) message = "CEP não encontrado.";
+        else if (place.Neighborhood is null) message = $"Este CEP é geral de {place.CityLabel}, sem bairro. Procure pelo nome.";
+        else
+        {
+            cepNeighborhood = neighborhoods!.FirstOrDefault(n => Neighborhoods.Same(n, place.Neighborhood)) ?? place.Neighborhood;
+            if (TextSearch.Normalize(place.City) != TextSearch.Normalize(Store.City)) message = $"Atenção: este CEP é de {place.CityLabel}.";
+        }
+    }
+
+    private async Task OnTermKey(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter") return;
+        // Enter só adiciona quando não há dúvida de qual bairro é.
+        var visible = Visible();
+        var name = visible.Count == 1 ? visible[0] : visible.FirstOrDefault(n => Neighborhoods.Same(n, CleanTerm)) ?? (visible.Count == 0 && CanAddTyped ? CleanTerm : null);
+        if (name is null) return;
+        if (Store.FindZone(name) is null) await ToggleAsync(name);
+        term = null;
+        cepNeighborhood = null;
+    }
+
+    private Task ToggleAsync(string name)
+    {
+        if (Store.FindZone(name) is { } zone) Store.DeliveryZones.Remove(zone);
+        else Store.DeliveryZones.Add(new DeliveryZone { Name = name, Fee = fee });
+        return Changed.InvokeAsync();
+    }
+
+    private Task RemoveAsync(DeliveryZone zone)
+    {
+        Store.DeliveryZones.Remove(zone);
+        return Changed.InvokeAsync();
+    }
+
+    private Task AddBulkAsync()
+    {
+        foreach (var raw in (bulkText ?? "").Split('\n'))
+        {
+            var parts = raw.Split(';', '\t');
+            var name = string.Join(' ', parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries));
+            if (name.Length == 0 || Store.FindZone(name) is not null) continue;
+            // Mesmo bairro da lista da cidade: usa o nome completo dela ("Jd. Aeroporto" → "Jardim Aeroporto").
+            name = neighborhoods?.FirstOrDefault(n => Neighborhoods.Same(n, name)) ?? name;
+            var own = parts.Length > 1 && decimal.TryParse(parts[1].Replace("R$", "").Trim(), System.Globalization.NumberStyles.Number, Formatting.PtBr, out var f) && f >= 0 ? f : fee;
+            Store.DeliveryZones.Add(new DeliveryZone { Name = name, Fee = own });
+        }
+        bulkText = null;
+        bulkOpen = false;
+        return Changed.InvokeAsync();
+    }
+
+    private static string FeeText(decimal value) => value > 0 ? Formatting.Money(value) : "grátis";
+}

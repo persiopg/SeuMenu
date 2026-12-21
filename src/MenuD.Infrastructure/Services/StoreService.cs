@@ -133,6 +133,7 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         to.Description = from.Description?.Trim();
         to.WhatsAppNumber = Formatting.OnlyDigits(from.WhatsAppNumber);
         to.Address = from.Address?.Trim();
+        (to.City, to.State) = string.IsNullOrWhiteSpace(from.City) || from.State?.Trim().Length != 2 ? (null, null) : (from.City.Trim(), from.State.Trim().ToUpperInvariant());
         to.OpeningHours = from.OpeningHours?.Trim();
         to.IsOpen = from.IsOpen;
         to.UseSchedule = from.UseSchedule;
@@ -174,7 +175,8 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
 
         if (s.DeliveryZones.Count > MaxDeliveryZones) errors.Add($"No máximo {MaxDeliveryZones} bairros.");
         if (s.DeliveryZones.Any(z => string.IsNullOrWhiteSpace(z.Name) || z.Name.Trim().Length > 100)) errors.Add("Cada bairro precisa de nome (até 100 letras).");
-        else if (s.DeliveryZones.GroupBy(z => TextSearch.Normalize(z.Name)).Any(g => g.Count() > 1)) errors.Add("Há bairros repetidos na lista.");
+        else if (s.DeliveryZones.GroupBy(z => Neighborhoods.Key(z.Name)).FirstOrDefault(g => g.Count() > 1) is { } same)
+            errors.Add($"Bairro repetido na lista: {string.Join(" e ", same.Select(z => z.Name))}. Deixe só um.");
         if (s.DeliveryZones.Any(z => z.Fee < 0)) errors.Add("A taxa do bairro não pode ser negativa.");
         return errors;
     }

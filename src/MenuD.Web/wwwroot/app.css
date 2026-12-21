@@ -729,13 +729,12 @@ a:hover { color: var(--sm-primary-hover); }
 }
 
 /* Escolher bairros da cidade */
-.zone-picker { border: 1px solid var(--sm-line); border-radius: 12px; padding: 14px; margin-top: 10px; background: #F9FAFB; }
 .zone-list { max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid var(--sm-line); border-radius: 10px; }
 .zone-option { display: flex; align-items: center; gap: 10px; padding: 9px 12px; font-size: .9rem; cursor: pointer; margin: 0; }
 .zone-option + .zone-option { border-top: 1px solid #F3F4F6; }
+.zone-add { width: 100%; border: 0; background: #fff; color: var(--sm-primary); font-weight: 600; }
 .zone-option:hover { background: #F9FAFB; }
 .zone-option .form-check-input { margin: 0; flex-shrink: 0; }
-.zone-option.added { color: var(--sm-muted); cursor: default; }
 
 /* Cliente reconhecido ("o de sempre") */
 .customer-suggest { border: 1px solid var(--sm-line); border-radius: 12px; overflow: hidden; margin-top: 6px; }

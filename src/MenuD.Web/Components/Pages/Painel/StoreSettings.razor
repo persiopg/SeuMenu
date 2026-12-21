@@ -109,44 +109,8 @@
                 </div>
 
                 <h3 class="card-title-sm mt-4">Taxa por bairro <small class="fw-normal text-muted">opcional</small></h3>
-                <p class="card-hint mb-2">
-                    @if (store.DeliveryZones.Count == 0)
-                    {
-                        <text>Sem bairros, vale a taxa única acima para qualquer endereço. Cadastrando bairros, o cliente escolhe o dele e só entregamos nos da lista.</text>
-                    }
-                    else
-                    {
-                        <text>O cliente escolhe o bairro numa lista e paga a taxa dele. Bairros fora da lista não recebem entrega.</text>
-                    }
-                </p>
-                @foreach (var z in store.DeliveryZones)
-                {
-                    <div class="row g-2 align-items-center mb-2">
-                        <div class="col"><input class="form-control form-control-sm" placeholder="Bairro" maxlength="100" aria-label="Bairro" @bind="z.Name" /></div>
-                        <div class="col-4"><MoneyInput Small="true" aria-label="Taxa do bairro" @bind-Value="z.Fee" /></div>
-                        <div class="col-auto"><button class="btn btn-sm btn-icon btn-ghost-danger" title="Remover bairro" @onclick="() => store.DeliveryZones.Remove(z)"><Icon Name="x" Size="14" /></button></div>
-                    </div>
-                }
-                <div class="d-flex gap-2 flex-wrap">
-                    <button class="btn btn-sm @(pickerOpen ? "btn-light" : "btn-primary")" @onclick="() => pickerOpen = !pickerOpen"><Icon Name="search" Size="14" /> Escolher bairros da cidade</button>
-                    <button class="btn btn-sm btn-light" @onclick="AddZone">+ Bairro</button>
-                    <button class="btn btn-sm btn-light" @onclick="() => bulkOpen = !bulkOpen">Colar uma lista</button>
-                </div>
-                @if (pickerOpen)
-                {
-                    <NeighborhoodPicker Store="store" Changed="StateHasChanged" />
-                }
-                @if (bulkOpen)
-                {
-                    <div class="mt-2">
-                        <textarea class="form-control form-control-sm" rows="4" placeholder="Um bairro por linha. Para mudar a taxa, use: Centro; 5,00" @bind="bulkText"></textarea>
-                        <div class="d-flex gap-2 align-items-center mt-2 flex-wrap">
-                            <span class="small text-muted">Taxa para quem não tiver valor:</span>
-                            <div style="width:120px"><MoneyInput Small="true" aria-label="Taxa padrão da lista" @bind-Value="bulkFee" /></div>
-                            <button class="btn btn-sm btn-primary" @onclick="AddBulk">Adicionar à lista</button>
-                        </div>
-                    </div>
-                }
+                <p class="card-hint mb-3">Com bairros na lista, a loja só entrega neles, cada um com a sua taxa. Sem nenhum, vale a taxa única para qualquer endereço.</p>
+                <DeliveryZonesEditor Store="store" Changed="StateHasChanged" />
             </div>
 
             <div class="section-card">
@@ -179,10 +143,6 @@
     private bool busy;
     private bool saved;
     private IReadOnlyList<string>? errors;
-    private bool pickerOpen;
-    private bool bulkOpen;
-    private string? bulkText;
-    private decimal bulkFee;
 
     protected override async Task OnStoreInitializedAsync() => store = await Stores.GetAsync(StoreId);
 
@@ -204,23 +164,6 @@
         foreach (var day in StoreHours.Week.Where(d => d != DayOfWeek.Monday))
             foreach (var p in monday)
                 store.OpeningPeriods.Add(new StoreOpeningPeriod { Day = day, Opens = p.Opens, Closes = p.Closes });
-    }
-
-    private void AddZone() => store!.DeliveryZones.Add(new DeliveryZone { Fee = store.DeliveryFee });
-
-    private void AddBulk()
-    {
-        foreach (var raw in (bulkText ?? "").Split('\n'))
-        {
-            var parts = raw.Split(';', '\t');
-            var name = string.Join(' ', parts[0].Split(' ', StringSplitOptions.RemoveEmptyEntries));
-            if (name.Length == 0 || store!.FindZone(name) is not null) continue;
-            var fee = parts.Length > 1 && decimal.TryParse(parts[1].Replace("R$", "").Trim(), System.Globalization.NumberStyles.Number, Formatting.PtBr, out var f) && f >= 0
-                ? f : bulkFee;
-            store.DeliveryZones.Add(new DeliveryZone { Name = name, Fee = fee });
-        }
-        bulkText = null;
-        bulkOpen = false;
     }
 
     private async Task SaveAsync()

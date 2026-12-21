@@ -6,4 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Municípios do Brasil (IBGE): "UF<tab>Nome", um por linha. -->
+  <ItemGroup>
+    <EmbeddedResource Include="cidades.txt" LogicalName="cidades.txt" />
+  </ItemGroup>
+
 </Project>

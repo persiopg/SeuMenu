@@ -66,7 +66,7 @@
     /// <summary>Bairro que veio do CEP e não está na lista.</summary>
     private string? zoneMissing;
 
-    private string SelectedZone => Zones?.FirstOrDefault(z => TextSearch.Normalize(z.Name) == TextSearch.Normalize(Address.Neighborhood))?.Name ?? "";
+    private string SelectedZone => Zones?.FirstOrDefault(z => Neighborhoods.Same(z.Name, Address.Neighborhood))?.Name ?? "";
 
     private Task OnZoneChanged(ChangeEventArgs e)
     {
@@ -121,7 +121,7 @@
         if (result.Neighborhood is not null)
         {
             if (Zones is not { Count: > 0 }) Address.Neighborhood = result.Neighborhood;
-            else if (Zones.FirstOrDefault(z => TextSearch.Normalize(z.Name) == TextSearch.Normalize(result.Neighborhood)) is { } zone)
+            else if (Zones.FirstOrDefault(z => Neighborhoods.Same(z.Name, result.Neighborhood)) is { } zone)
             {
                 Address.Neighborhood = zone.Name;
                 zoneMissing = null;
