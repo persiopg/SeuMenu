@@ -75,7 +75,7 @@ else
                 {
                     <span class="badge badge-reward"><Icon Name="gift" Size="12" /> Prêmio</span>
                 }
-                else if (o.CustomerId is not null)
+                else if (loyaltyOn && o.CustomerId is not null)
                 {
                     <span class="badge badge-soft" title="Cliente com carteirinha: ganha selo quando o pedido for concluído"><Icon Name="gift" Size="12" /> Carteirinha</span>
                 }
@@ -202,10 +202,13 @@ else
     private string? storeName;
     private bool printerOpen;
     private bool pushOpen;
+    private bool loyaltyOn;
 
     protected override async Task OnStoreInitializedAsync()
     {
-        storeName = (await StoreSvc.GetAsync(StoreId))?.Name;
+        var store = await StoreSvc.GetAsync(StoreId);
+        storeName = store?.Name;
+        loyaltyOn = store?.LoyaltyActiveAt(DateTimeOffset.UtcNow) == true;
         await Reload();
     }
 

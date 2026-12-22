@@ -123,7 +123,7 @@
         {
             (message, messageOk) = (r?.Error switch
             {
-                "bloqueado" => "Os avisos foram bloqueados. Libere as notificações nas configurações do site e tente de novo.",
+                "bloqueado" => null, // a própria tela já explica como liberar
                 "sem-permissao" => "Para receber os avisos, toque em Permitir quando o navegador perguntar.",
                 _ => "Não deu para ligar os avisos neste aparelho. Atualize a página e tente de novo.",
             }, false);

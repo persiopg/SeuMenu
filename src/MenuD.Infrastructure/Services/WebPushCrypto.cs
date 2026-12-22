@@ -63,7 +63,7 @@ public static class WebPushCrypto
     }
 
     /// <summary>Chave de conteúdo (16 bytes) e nonce (12 bytes), como na RFC 8291, seção 3.4.</summary>
-    internal static (byte[] Cek, byte[] Nonce) DeriveKeys(byte[] ecdhSecret, byte[] authSecret, byte[] uaPublic, byte[] asPublic, byte[] salt)
+    public static (byte[] Cek, byte[] Nonce) DeriveKeys(byte[] ecdhSecret, byte[] authSecret, byte[] uaPublic, byte[] asPublic, byte[] salt)
     {
         var keyInfo = Concat(Encoding.ASCII.GetBytes("WebPush: info\0"), uaPublic, asPublic);
         var ikm = HKDF.DeriveKey(HashAlgorithmName.SHA256, ecdhSecret, 32, authSecret, keyInfo);
@@ -100,9 +100,9 @@ public static class WebPushCrypto
         return Convert.FromBase64String(s.PadRight(s.Length + (4 - s.Length % 4) % 4, '='));
     }
 
-    internal static byte[] UncompressedPoint(ECPoint q) => Concat([0x04], q.X!, q.Y!);
+    public static byte[] UncompressedPoint(ECPoint q) => Concat([0x04], q.X!, q.Y!);
 
-    internal static ECPoint Point(byte[] uncompressed) =>
+    public static ECPoint Point(byte[] uncompressed) =>
         uncompressed.Length == 65 && uncompressed[0] == 0x04
             ? new ECPoint { X = uncompressed[1..33], Y = uncompressed[33..65] }
             : throw new ArgumentException("Chave pública inválida.");

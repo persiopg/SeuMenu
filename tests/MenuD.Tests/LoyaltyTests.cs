@@ -321,7 +321,7 @@ public class LoyaltyTests
     }
 
     [Fact]
-    public async Task Online_order_links_logged_customer_only_when_program_is_on()
+    public async Task Online_order_links_logged_customer_even_without_program_but_stamps_need_it()
     {
         var ana = await loyalty.SignInWithGoogleAsync("g-1", "ana@x.com", "Ana");
         var request = new PlaceOrderRequest
@@ -337,9 +337,16 @@ public class LoyaltyTests
         request.CustomerId = Guid.NewGuid();
         Assert.Null((await orders.PlaceOrderAsync("loja", request)).Value!.Order.CustomerId);
 
+        // Loja sem carteirinha: o pedido vai para o perfil do cliente, mas não dá selo.
         await loyalty.SaveSettingsAsync(store.Id, new LoyaltySettings { Enabled = false, StampsRequired = 3 });
         request.CustomerId = ana.Id;
-        Assert.Null((await orders.PlaceOrderAsync("loja", request)).Value!.Order.CustomerId);
+        var noProgram = (await orders.PlaceOrderAsync("loja", request)).Value!.Order;
+        Assert.Equal(ana.Id, noProgram.CustomerId);
+        await Complete(noProgram);
+
+        await using var db = factory.CreateDbContext();
+        Assert.False(await db.LoyaltyStamps.AnyAsync(s => s.OrderId == noProgram.Id));
+        Assert.Contains(await loyalty.GetOrdersAsync(ana.Id), o => o.Id == noProgram.Id);
     }
 
     [Fact]

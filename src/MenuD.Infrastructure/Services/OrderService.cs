@@ -336,35 +336,38 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         return Result<PlacedOrder>.Ok(new PlacedOrder(order, WhatsAppMessageBuilder.BuildUrl(store, order)));
     }
 
-    /// <summary>Liga o pedido à carteirinha e, se pedido, usa o prêmio. Retorna a mensagem de erro, se houver.</summary>
+    /// <summary>
+    /// Liga o pedido à conta do cliente (aparece no perfil dele, em qualquer loja) e, se a loja tem
+    /// carteirinha, usa o prêmio quando pedido. Retorna a mensagem de erro, se houver.
+    /// </summary>
     private async Task<string?> ApplyLoyaltyAsync(AppDbContext db, Store store, Order order, PlaceOrderRequest req, bool counter, CancellationToken ct)
     {
-        if (!store.LoyaltyActiveAt(clock.GetUtcNow()))
-            return req.UseReward ? "Esta loja não tem carteirinha de fidelidade ativa." : null;
-
-        Guid? customerId = null;
-        if (counter && !string.IsNullOrWhiteSpace(req.LoyaltyCode))
+        // Pedido online com login: sempre fica na conta (o selo só conta se a loja tiver carteirinha).
+        if (!counter && req.CustomerId is { } id && await db.Customers.FirstOrDefaultAsync(c => c.Id == id, ct) is { } customer)
         {
-            var code = Loyalty.NormalizeCode(req.LoyaltyCode);
-            customerId = await db.Customers.Where(c => c.Code == code).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
-            if (customerId is null) return "Carteirinha não encontrada. Confira o código com o cliente.";
-        }
-        else if (!counter && req.CustomerId is { } id && await db.Customers.FirstOrDefaultAsync(c => c.Id == id, ct) is { } customer)
-        {
-            customerId = id;
+            order.CustomerId = id;
             await RememberCustomerDataAsync(db, customer, order, ct);
         }
 
-        order.CustomerId = customerId;
+        if (!store.LoyaltyActiveAt(clock.GetUtcNow()))
+            return req.UseReward ? "Esta loja não tem carteirinha de fidelidade ativa." : null;
+
+        if (counter && !string.IsNullOrWhiteSpace(req.LoyaltyCode))
+        {
+            var code = Loyalty.NormalizeCode(req.LoyaltyCode);
+            order.CustomerId = await db.Customers.Where(c => c.Code == code).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+            if (order.CustomerId is null) return "Carteirinha não encontrada. Confira o código com o cliente.";
+        }
+
         if (!req.UseReward) return null;
-        if (customerId is null) return "Para usar o prêmio, informe a carteirinha.";
-        return await LoyaltyRules.RedeemAsync(db, store, customerId.Value, order, clock.GetUtcNow(), ct)
+        if (order.CustomerId is not { } customerId) return "Para usar o prêmio, informe a carteirinha.";
+        return await LoyaltyRules.RedeemAsync(db, store, customerId, order, clock.GetUtcNow(), ct)
             ? null
             : "Ainda não há selos suficientes para o prêmio.";
     }
 
     /// <summary>
-    /// "Meus dados" que se montam sozinhos: o primeiro pedido com a carteirinha guarda o telefone e o endereço,
+    /// "Meus dados" que se montam sozinhos: o primeiro pedido com login guarda o telefone e o endereço,
     /// se o cliente ainda não tiver cadastrado. Nunca troca o que ele já salvou (isso ele faz em "Meus dados").
     /// </summary>
     private static async Task RememberCustomerDataAsync(AppDbContext db, Customer customer, Order order, CancellationToken ct)

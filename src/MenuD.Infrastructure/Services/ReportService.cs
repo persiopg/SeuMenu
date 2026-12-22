@@ -5,6 +5,7 @@ namespace MenuD.Infrastructure.Services;
 public record ProductSales(string Name, int Quantity, decimal Revenue);
 public record DaySales(DateOnly Day, int Orders, decimal Revenue);
 public record ChannelSales(string Channel, int Orders, decimal Revenue);
+public record TableSales(string Table, int Orders, decimal Revenue, decimal AverageTicket);
 
 /// <summary>Resumo de vendas de um período. Pedidos cancelados ficam de fora (só contados à parte).</summary>
 public record SalesReport(
@@ -14,7 +15,8 @@ public record SalesReport(
     IReadOnlyList<int> OrdersByHour,
     IReadOnlyList<int> OrdersByWeekday,
     IReadOnlyList<ProductSales> TopProducts,
-    IReadOnlyList<ChannelSales> Channels);
+    IReadOnlyList<ChannelSales> Channels,
+    IReadOnlyList<TableSales> Tables);
 
 public class ReportService(OrderService orders)
 {
@@ -69,8 +71,16 @@ public class ReportService(OrderService orders)
             .Select(g => new ChannelSales(g.Key, g.Count(), g.Sum(o => o.Total)))
             .OrderByDescending(c => c.Revenue).ToList();
 
+        // Comparativo das mesas: quais os clientes mais escolhem (pedidos na mesa, pelo QR ou lançados no painel).
+        var tables = valid
+            .Where(o => o.Fulfillment == FulfillmentType.DineIn && !string.IsNullOrWhiteSpace(o.TableNumber))
+            .GroupBy(o => o.TableNumber!.Trim().ToUpperInvariant())
+            .Select(g => new TableSales(g.First().TableNumber!.Trim(), g.Count(), g.Sum(o => o.Total), Math.Round(g.Sum(o => o.Total) / g.Count(), 2)))
+            .OrderByDescending(t => t.Orders).ThenByDescending(t => t.Revenue)
+            .ToList();
+
         return new SalesReport(from, to, valid.Count, revenue, valid.Count == 0 ? 0 : Math.Round(revenue / valid.Count, 2),
             all.Count - valid.Count, valid.Sum(o => o.Discount), valid.Sum(o => o.DeliveryFee),
-            byDay, hours, weekdays, top, channels);
+            byDay, hours, weekdays, top, channels, tables);
     }
 }

@@ -69,4 +69,6 @@ Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL +
 - Cupons: porcentagem ou valor (sobre os produtos) ou entrega grátis; mínimo, validade, limite de usos e "1 por telefone". Cancelar o pedido devolve o uso.
 - Status do pedido: Recebido → Em preparo → Pronto (saiu para entrega / pronto para retirar) → Concluído. O cliente acompanha em `/{slug}/pedido/{id}` (link vai na mensagem do WhatsApp).
 - Painel: aviso sonoro de pedido novo em qualquer tela (o navegador só toca som depois de um clique na página), comanda para impressora de 80 mm em `/painel/pedidos/{id}/imprimir` e relatórios em `/painel/relatorios`.
+- Avisos no celular (Pedidos → "Avisos no celular"): Web Push sem biblioteca (`WebPushCrypto`, `PushService`, `wwwroot/sw.js`). As chaves VAPID são criadas sozinhas no primeiro uso e ficam em `PlatformSettings`. Só pedidos do cardápio avisam (o balcão não). Precisa de https (no PC, localhost também vale); no iPhone, só com o painel adicionado à Tela de Início.
+- Relatórios: o "Comparativo das mesas" mostra pedidos, valor vendido e ticket médio de cada mesa no período.
 - Em produção, defina `SuperAdmin:Email`/`SuperAdmin:Password` por variável de ambiente/secret.

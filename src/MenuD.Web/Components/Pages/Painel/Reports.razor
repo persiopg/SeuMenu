@@ -135,6 +135,36 @@ else
                 </div>
             </div>
         </div>
+
+        @if (report.Tables.Count > 0)
+        {
+            var maxTable = report.Tables.Max(t => t.Orders);
+            var favorite = report.Tables[0];
+            <div class="section-card mt-4">
+                <h2 class="card-title-sm mb-1">Comparativo das mesas</h2>
+                <p class="small text-muted mb-3">
+                    Quais mesas os clientes mais escolhem. A preferida no período foi a <strong>mesa @favorite.Table</strong>,
+                    com @favorite.Orders @(favorite.Orders == 1 ? "pedido" : "pedidos").
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle table-compare">
+                        <thead><tr><th>Mesa</th><th class="w-50"></th><th class="text-end">Pedidos</th><th class="text-end">Vendido</th><th class="text-end">Ticket médio</th></tr></thead>
+                        <tbody>
+                            @foreach (var t in report.Tables)
+                            {
+                                <tr>
+                                    <td class="fw-semibold text-nowrap">Mesa @t.Table</td>
+                                    <td><span class="hbar-track d-block"><span class="hbar" style="width:@Pct(t.Orders, maxTable)%"></span></span></td>
+                                    <td class="text-end fw-semibold">@t.Orders</td>
+                                    <td class="text-end text-nowrap">@Formatting.Money(t.Revenue)</td>
+                                    <td class="text-end text-nowrap">@Formatting.Money(t.AverageTicket)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
     }
 }
 
