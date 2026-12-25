@@ -26,12 +26,36 @@ public class ReportService(OrderService orders)
     /// <param name="to">Último dia, incluído.</param>
     public async Task<SalesReport> GetAsync(Guid storeId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
+        (from, to) = Limit(from, to);
+        return Build(await OrdersAsync(storeId, from, to, ct), from, to);
+    }
+
+    /// <summary>Relatório com a análise do plano Completo.</summary>
+    public async Task<(SalesReport Report, SalesDetails Details)> GetDetailedAsync(Guid storeId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        (from, to) = Limit(from, to);
+        var list = await OrdersAsync(storeId, from, to, ct);
+        var (beforeFrom, beforeTo) = SalesDetails.PreviousPeriod(from, to);
+        return (Build(list, from, to), SalesDetails.Build(list, await GetAsync(storeId, beforeFrom, beforeTo, ct)));
+    }
+
+    public async Task<byte[]> GetCsvAsync(Guid storeId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        (from, to) = Limit(from, to);
+        return SalesDetails.ToCsv(await OrdersAsync(storeId, from, to, ct));
+    }
+
+    private static (DateOnly, DateOnly) Limit(DateOnly from, DateOnly to)
+    {
         if (to < from) (from, to) = (to, from);
-        if (to.DayNumber - from.DayNumber >= MaxDays) from = to.AddDays(-(MaxDays - 1));
+        return (to.DayNumber - from.DayNumber >= MaxDays ? to.AddDays(-(MaxDays - 1)) : from, to);
+    }
+
+    private async Task<List<Order>> OrdersAsync(Guid storeId, DateOnly from, DateOnly to, CancellationToken ct)
+    {
         var start = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
         var end = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
-        var list = await orders.ListBetweenAsync(storeId, start.ToUniversalTime(), end.ToUniversalTime(), ct);
-        return Build(list, from, to);
+        return await orders.ListBetweenAsync(storeId, start.ToUniversalTime(), end.ToUniversalTime(), ct);
     }
 
     public static SalesReport Build(IReadOnlyCollection<Order> all, DateOnly from, DateOnly to)

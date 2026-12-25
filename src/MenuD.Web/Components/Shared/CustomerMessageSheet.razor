@@ -17,7 +17,7 @@
         {
             @foreach (var m in messages)
             {
-                <a class="message-option" @key="m.Title" href="@WhatsAppMessageBuilder.ChatUrl(Customer.PhoneKey, m.Text)" target="_blank" rel="noopener" @onclick="OnClose">
+                <a class="message-option" @key="m.Title" href="@WhatsAppMessageBuilder.ChatUrl(Customer.PhoneKey, m.Text)" target="_blank" rel="noopener" @onclick="SentAsync">
                     <Icon Name="@m.Icon" Size="18" />
                     <span><strong>@m.Title</strong><span class="message-text">@m.Text.Trim()</span></span>
                 </a>
@@ -34,6 +34,11 @@
     [Parameter, EditorRequired] public Store Store { get; set; } = default!;
     [Parameter, EditorRequired] public CustomerSummary Customer { get; set; } = default!;
     [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>O lojista tocou em uma mensagem (o WhatsApp abriu). Sem isso, só fecha.</summary>
+    [Parameter] public EventCallback OnSent { get; set; }
+
+    private Task SentAsync() => OnSent.HasDelegate ? OnSent.InvokeAsync() : OnClose.InvokeAsync();
 
     private List<CustomerMessage>? messages;
     private bool noCoupons;

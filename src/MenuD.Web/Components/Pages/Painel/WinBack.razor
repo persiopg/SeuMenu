@@ -1,0 +1,138 @@
+@page "/painel/clientes/voltar"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject GrowthService Growth
+@inject StoreService StoreSvc
+
+<PageTitle>Trazer de volta - Painel</PageTitle>
+
+<PageHeader Title="Trazer de volta" Subtitle="Clientes que pararam de pedir. Quem mais gastou aparece primeiro.">
+    <a class="btn btn-light" href="/painel/clientes">Todos os clientes</a>
+</PageHeader>
+
+@if (store is null || missing is null)
+{
+    <p class="text-muted">Carregando...</p>
+}
+else if (!Plans.Get(store.Plan).Growth)
+{
+    @if (missing.Count > 0)
+    {
+        <div class="alert alert-info">Sua loja tem <strong>@Count(missing.Count)</strong> sem pedir há mais de @days dias. Juntos, já gastaram <strong>@Formatting.Money(missing.Sum(m => m.Customer.Spent))</strong> aqui.</div>
+    }
+    <PlanLocked Title="Trazer clientes de volta não está no seu plano" Needed="Plans.CheapestWith(p => p.Growth)" />
+}
+else
+{
+    <div class="section-card mb-4">
+        <div class="d-flex flex-wrap gap-4">
+            <div><div class="stat-label">Clientes chamados</div><div class="stat-value">@result.Called</div></div>
+            <div><div class="stat-label">Voltaram a pedir</div><div class="stat-value">@result.Returned</div></div>
+            <div><div class="stat-label">Vendido para eles</div><div class="stat-value">@Formatting.Money(result.Revenue)</div></div>
+        </div>
+        <p class="small text-muted mt-2 mb-0">Últimos @GrowthService.PeriodDays dias. Conta os pedidos feitos até @GrowthService.WaitDays dias depois de você chamar.</p>
+    </div>
+
+    <div class="filter-pills" role="group" aria-label="Tempo sem pedir">
+        @foreach (var d in new[] { 15, 30, 60 })
+        {
+            <button class="@(days == d ? "active" : "")" aria-pressed="@(days == d ? "true" : "false")" @onclick="() => SetDays(d)">Mais de @d dias</button>
+        }
+    </div>
+
+    var waiting = missing.Where(m => m.CalledAt is null).ToList();
+    var called = missing.Where(m => m.CalledAt is not null).ToList();
+    @if (waiting.Count == 0)
+    {
+        <div class="section-card empty-state">
+            <div class="icon-wrap"><Icon Name="users" Size="26" /></div>
+            <strong>Ninguém para chamar agora</strong>
+            Quando um cliente passar desse tempo sem pedir, ele aparece aqui.
+        </div>
+    }
+    else
+    {
+        <div class="section-card">
+            <h2 class="card-title-sm mb-2">Para chamar: @Count(waiting.Count)</h2>
+            @foreach (var m in waiting.Take(MaxRows)) { @Row(m) }
+            @if (waiting.Count > MaxRows) { <p class="small text-muted mt-3 mb-0">Mostrando os @MaxRows que mais gastaram.</p> }
+        </div>
+    }
+    @if (called.Count > 0)
+    {
+        <div class="section-card mt-4">
+            <h2 class="card-title-sm mb-2">Já chamados, ainda não voltaram: @called.Count</h2>
+            @foreach (var m in called.Take(MaxRows)) { @Row(m) }
+        </div>
+    }
+    @if (stopped.Count > 0)
+    {
+        <details class="mt-4">
+            <summary>Não chamar (@stopped.Count)</summary>
+            @foreach (var c in stopped)
+            {
+                <div class="winback-row" @key="c.PhoneKey"><span><strong>@c.Name</strong> <span class="small text-muted">@Formatting.Phone(c.PhoneKey)</span></span>
+                    <button class="btn btn-sm btn-light" @onclick="() => AllowAsync(c.PhoneKey)">Voltar a chamar</button></div>
+            }
+        </details>
+    }
+    <p class="small text-muted mt-3">O cliente conta como chamado quando você toca na mensagem e o WhatsApp abre. Se alguém pedir para não receber mais, toque em "Não chamar".</p>
+
+    @if (messaging is not null)
+    {
+        <CustomerMessageSheet @key="messaging.PhoneKey" Store="store" Customer="messaging" OnSent="CalledAsync" OnClose="() => messaging = null" />
+    }
+}
+
+@code {
+    private const int MaxRows = 50;
+
+    private Store? store;
+    private int days = 30;
+    private List<MissingCustomer>? missing;
+    private List<CustomerSummary> stopped = [];
+    private WinBackResult result = new(0, 0, 0m);
+    private CustomerSummary? messaging;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        store = await StoreSvc.GetAsync(StoreId);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        result = await Growth.GetResultAsync(StoreId);
+        stopped = await Growth.ListStoppedAsync(StoreId);
+        missing = await Growth.ListMissingAsync(StoreId, days);
+    }
+
+    private async Task SetDays(int value) { days = value; await LoadAsync(); }
+
+    private async Task CalledAsync()
+    {
+        if (messaging is not { } customer) return;
+        messaging = null;
+        await Growth.MarkCalledAsync(StoreId, customer.PhoneKey);
+        await LoadAsync();
+    }
+
+    private async Task StopAsync(string key) { await Growth.StopContactAsync(StoreId, key); await LoadAsync(); }
+    private async Task AllowAsync(string key) { await Growth.AllowContactAsync(StoreId, key); await LoadAsync(); }
+
+    private static string Count(int n) => n == 1 ? "1 cliente" : $"{n} clientes";
+
+    private RenderFragment Row(MissingCustomer m) => @<div class="winback-row" @key="m.Customer.PhoneKey">
+        <span>
+            <strong>@m.Customer.Name</strong> <span class="small text-muted">@Formatting.Phone(m.Customer.PhoneKey)</span><br />
+            <span class="small">Sem pedir há @m.DaysAway dias · @m.Customer.Orders @(m.Customer.Orders == 1 ? "pedido" : "pedidos") · @Formatting.Money(m.Customer.Spent)</span>
+            @if (m.CalledAt is { } at) { <br /><span class="small text-muted">Chamado em @Billing.BrazilTime(at).ToString("dd/MM")</span> }
+        </span>
+        <span class="d-flex gap-2">
+            <button class="btn btn-sm btn-whatsapp" @onclick="() => messaging = m.Customer"><Icon Name="whatsapp" Size="16" /> @(m.CalledAt is null ? "Chamar" : "Chamar de novo")</button>
+            <button class="btn btn-sm btn-light" @onclick="() => StopAsync(m.Customer.PhoneKey)" aria-label="@($"Não chamar {m.Customer.Name}")">Não chamar</button>
+        </span>
+    </div>;
+}

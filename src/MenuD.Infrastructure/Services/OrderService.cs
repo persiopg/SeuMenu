@@ -14,6 +14,8 @@ public class CartLine
     public Guid? SecondFlavorId { get; set; }
     public int Quantity { get; set; } = 1;
     public string? Notes { get; set; }
+    /// <summary>Veio do "Peça também" (só para o relatório).</summary>
+    public bool FromSuggestion { get; set; }
     public List<Guid> RemovedIngredientIds { get; set; } = [];
     /// <summary>AddonId → quantidade por unidade.</summary>
     public Dictionary<Guid, int> Addons { get; set; } = [];
@@ -37,6 +39,8 @@ public class PlaceOrderRequest
     /// nunca com dado vindo do navegador.
     /// </summary>
     public Guid? CustomerId { get; set; }
+    /// <summary>Nome de quem está lançando (só no painel).</summary>
+    public string? PlacedBy { get; set; }
     /// <summary>Código da carteirinha falado no balcão (pedido lançado no painel).</summary>
     public string? LoyaltyCode { get; set; }
     /// <summary>Usar o prêmio da carteirinha neste pedido.</summary>
@@ -45,10 +49,10 @@ public class PlaceOrderRequest
     public string? CouponCode { get; set; }
 }
 
-public record PlacedOrder(Order Order, string WhatsAppUrl);
+public record PlacedOrder(Order Order, string WhatsAppUrl, string? PixCode);
 
 /// <summary>Pedido visto pelo cliente na página de acompanhamento.</summary>
-public record TrackedOrder(Order Order, string StoreName, string StoreSlug, string? LogoPath, string PrimaryColor, string WhatsAppNumber);
+public record TrackedOrder(Order Order, string StoreName, string StoreSlug, string? LogoPath, string PrimaryColor, string WhatsAppNumber, string? PixCode);
 
 /// <summary>Para o aviso de pedido novo no painel.</summary>
 public record OrderAlertState(int LastOnlineNumber, int Waiting);
@@ -187,6 +191,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             PaymentMethod = req.PaymentMethod,
             Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
             Origin = origin,
+            CreatedBy = counter && !string.IsNullOrWhiteSpace(req.PlacedBy) ? req.PlacedBy.Trim() : null,
             // No balcão o atendente já está com o cliente: entra confirmado.
             Status = counter ? OrderStatus.Confirmed : OrderStatus.Sent,
         };
@@ -254,6 +259,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
                 SecondFlavorName = second?.Name,
                 UnitPrice = unitPrice,
                 Quantity = line.Quantity,
+                FromSuggestion = !counter && line.FromSuggestion,
                 Notes = string.IsNullOrWhiteSpace(line.Notes) ? null : line.Notes.Trim(),
             };
 
@@ -333,7 +339,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         // Pedido do cardápio: avisa o celular de quem cuida da loja (no balcão, quem lança já está no painel).
         if (!counter) push?.Enqueue(store.Id, PushTexts.NewOrder(order));
 
-        return Result<PlacedOrder>.Ok(new PlacedOrder(order, WhatsAppMessageBuilder.BuildUrl(store, order)));
+        return Result<PlacedOrder>.Ok(new PlacedOrder(order, WhatsAppMessageBuilder.BuildUrl(store, order), PixCode.ForOrder(store, order)));
     }
 
     /// <summary>
@@ -410,7 +416,7 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             .Include(o => o.StatusHistory.OrderBy(h => h.ChangedAt))
             .AsSplitQuery()
             .FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == store.Id, ct);
-        return order is null ? null : new TrackedOrder(order, store.Name, store.Slug, store.LogoPath, store.PrimaryColor, store.WhatsAppNumber);
+        return order is null ? null : new TrackedOrder(order, store.Name, store.Slug, store.LogoPath, store.PrimaryColor, store.WhatsAppNumber, PixCode.ForOrder(store, order));
     }
 
     /// <summary>Último pedido online e quantos esperam a loja (consulta leve, para o aviso sonoro).</summary>
@@ -548,6 +554,10 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
             }
         }
 
+        if (OrderFlow.IsBackward(order.Status, status)) order.KitchenDoneAt = null; // volta para a fila da cozinha
+        // Voltar um pedido de mesa já concluído reabre a conta (ex.: fecharam a mesa errada).
+        if (order.Fulfillment == FulfillmentType.DineIn && OrderFlow.IsBackward(order.Status, status)) order.PaidAt = null;
+
         order.Status = status;
         try
         {
@@ -555,9 +565,130 @@ public class OrderService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         }
         catch (DbUpdateConcurrencyException)
         {
-            return Result<bool>.Fail("O estoque mudou ao mesmo tempo. Tente novamente.");
+            return Result<bool>.Fail("O pedido ou o estoque mudou ao mesmo tempo. Tente novamente.");
         }
         return Result<bool>.Ok(true);
+    }
+
+    /// <summary>Contas abertas: pedidos de mesa que ainda não foram pagos (mesmo os já servidos).</summary>
+    public async Task<List<TableBill>> ListOpenBillsAsync(Guid storeId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var orders = await db.Orders.AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.Fulfillment == FulfillmentType.DineIn && o.PaidAt == null
+                        && o.Status != OrderStatus.Canceled && o.TableNumber != null)
+            .Include(o => o.Items).ThenInclude(i => i.Addons)
+            .AsSplitQuery()
+            .ToListAsync(ct);
+        return TableBills.Group(orders);
+    }
+
+    /// <summary>
+    /// Fecha a conta (ou parte dela): os pedidos escolhidos ficam pagos e concluídos, de uma vez só.
+    /// Recebe os pedidos, e não a mesa, para um pedido que chegou agora nunca ser fechado sem ninguém ver.
+    /// </summary>
+    public async Task<Result<decimal>> CloseBillAsync(Guid storeId, IReadOnlyCollection<Guid> orderIds, PaymentMethods method,
+        string? closedBy = null, CancellationToken ct = default)
+    {
+        var ids = orderIds.Distinct().ToList();
+        if (ids.Count == 0) return Result<decimal>.Fail("Escolha ao menos um pedido.");
+        if (method == PaymentMethods.None || !Enum.IsDefined(method)) return Result<decimal>.Fail("Escolha a forma de pagamento.");
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is null) return Result<decimal>.Fail("Loja não encontrada.");
+        var orders = await db.Orders.Where(o => o.StoreId == storeId && ids.Contains(o.Id)).ToListAsync(ct);
+        if (orders.Count != ids.Count || orders.Any(o => o.Fulfillment != FulfillmentType.DineIn || o.PaidAt is not null || o.Status == OrderStatus.Canceled))
+            return Result<decimal>.Fail("A conta mudou. Confira os pedidos e tente de novo.");
+        if (orders.Select(o => TableBills.Key(o.TableNumber)).Distinct().Count() > 1)
+            return Result<decimal>.Fail("Feche uma mesa de cada vez.");
+
+        var now = clock.GetUtcNow();
+        foreach (var order in orders)
+        {
+            order.PaidAt = now;
+            order.PaymentMethod = method;
+            order.ChangeFor = null;
+            if (order.Status == OrderStatus.Completed) continue; // já servido: o selo entrou naquela hora
+            db.Add(new OrderStatusChange
+            {
+                OrderId = order.Id, From = order.Status, To = OrderStatus.Completed, ChangedAt = now,
+                ChangedBy = string.IsNullOrWhiteSpace(closedBy) ? null : closedBy.Trim()[..Math.Min(120, closedBy.Trim().Length)],
+            });
+            order.Status = OrderStatus.Completed;
+            await LoyaltyRules.AwardAsync(db, store, order, now, ct);
+        }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<decimal>.Fail("A conta mudou. Confira os pedidos e tente de novo.");
+        }
+        return Result<decimal>.Ok(orders.Sum(o => o.Total));
+    }
+
+    /// <summary>A loja confere no banco e marca se o Pix do pedido entrou.</summary>
+    public async Task<Result<bool>> SetPaidAsync(Guid storeId, Guid orderId, bool paid, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == storeId, ct);
+        if (order is null) return Result<bool>.Fail("Pedido não encontrado.");
+        if (order.Fulfillment == FulfillmentType.DineIn) return Result<bool>.Fail("O pagamento da mesa é feito em Contas das mesas.");
+        if (paid == order.PaidAt is not null) return Result<bool>.Ok(true);
+        order.PaidAt = paid ? clock.GetUtcNow() : null;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<bool>.Fail("O pedido mudou ao mesmo tempo. Tente novamente.");
+        }
+        return Result<bool>.Ok(true);
+    }
+
+    /// <summary>A cozinha terminou. Mesa e retirada já ficam prontas; na entrega, quem despacha avisa que saiu.</summary>
+    public async Task<Result<bool>> KitchenDoneAsync(Guid storeId, Guid orderId, string? doneBy = null, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var order = await db.Orders.FirstOrDefaultAsync(o => o.Id == orderId && o.StoreId == storeId, ct);
+        if (order is null) return Result<bool>.Fail("Pedido não encontrado.");
+        if (order.Status != OrderStatus.Confirmed || order.KitchenDoneAt is not null) return Result<bool>.Ok(true); // alguém já adiantou
+        order.KitchenDoneAt = clock.GetUtcNow();
+        if (order.Fulfillment != FulfillmentType.Delivery)
+        {
+            db.Add(new OrderStatusChange
+            {
+                OrderId = order.Id, From = order.Status, To = OrderStatus.Ready, ChangedAt = clock.GetUtcNow(),
+                ChangedBy = string.IsNullOrWhiteSpace(doneBy) ? null : doneBy.Trim()[..Math.Min(120, doneBy.Trim().Length)],
+            });
+            order.Status = OrderStatus.Ready;
+        }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Result<bool>.Fail("O pedido mudou ao mesmo tempo. Confira a lista.");
+        }
+        return Result<bool>.Ok(true);
+    }
+
+    /// <summary>O que a cozinha tem para fazer (recebidos e em preparo das últimas 24 horas), do mais antigo ao mais novo.</summary>
+    public async Task<List<Order>> ListKitchenAsync(Guid storeId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var since = clock.GetUtcNow().AddHours(-24);
+        return await db.Orders.AsNoTracking()
+            .Where(o => o.StoreId == storeId && o.CreatedAt >= since && o.KitchenDoneAt == null
+                        && (o.Status == OrderStatus.Sent || o.Status == OrderStatus.Confirmed))
+            .OrderBy(o => o.Number)
+            .Include(o => o.Items).ThenInclude(i => i.Addons)
+            .AsSplitQuery()
+            .ToListAsync(ct);
     }
 
     private static DeliveryAddress Clean(DeliveryAddress a) => new()

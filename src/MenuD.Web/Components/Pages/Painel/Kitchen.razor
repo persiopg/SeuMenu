@@ -1,0 +1,98 @@
+@page "/painel/cozinha"
+@attribute [Authorize(Roles = Roles.KitchenArea)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject OrderService OrderSvc
+@implements IDisposable
+
+@* Tela da cozinha: só o que preparar, sem preços, telefone nem endereço. *@
+<PageTitle>Cozinha - Painel</PageTitle>
+
+<PageHeader Title="Cozinha" Subtitle="O que falta preparar, do mais antigo ao mais novo. Atualiza sozinha a cada 10 segundos." />
+
+<ErrorList Errors="errors" />
+
+@if (orders is { Count: 0 })
+{
+    <div class="section-card empty-state">
+        <div class="icon-wrap"><Icon Name="check" Size="26" /></div>
+        <strong>Tudo pronto</strong>
+        O próximo pedido aparece aqui.
+    </div>
+}
+else if (orders is not null)
+{
+    <div class="kitchen-grid">
+        @foreach (var o in orders)
+        {
+            <div class="kitchen-card st-@o.Status" @key="o.Id">
+                <div class="kitchen-head">
+                    <strong>#@o.Number · @Where(o)</strong>
+                    <span>@Minutes(o) min</span>
+                </div>
+                <ul class="kitchen-items">
+                    @foreach (var i in o.Items)
+                    {
+                        <li>
+                            <strong>@i.Quantity× @i.Title</strong>
+                            @foreach (var a in i.Addons) { <div>+ @a.Quantity× @a.Name</div> }
+                            @foreach (var r in i.RemovedIngredients) { <div class="kitchen-without">SEM @r.ToUpperInvariant()</div> }
+                            @if (!string.IsNullOrEmpty(i.Notes)) { <div>Obs.: @i.Notes</div> }
+                        </li>
+                    }
+                </ul>
+                @if (!string.IsNullOrEmpty(o.Notes)) { <p><strong>Obs.:</strong> @o.Notes</p> }
+                @if (o.RewardRedeemed is not null) { <p><strong>Prêmio:</strong> @o.RewardRedeemed</p> }
+                @if (o.Status == OrderStatus.Sent)
+                {
+                    <button class="btn btn-light w-100" disabled="@busy" @onclick="() => Move(o, () => OrderSvc.SetStatusAsync(StoreId, o.Id, OrderStatus.Confirmed, changedBy: UserName))">Começar a preparar</button>
+                }
+                else
+                {
+                    <button class="btn btn-primary w-100" disabled="@busy" @onclick="() => Move(o, () => OrderSvc.KitchenDoneAsync(StoreId, o.Id, UserName))">Pronto</button>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Order>? orders;
+    private IReadOnlyList<string>? errors;
+    private bool busy;
+    private Timer? timer;
+
+    protected override Task OnStoreInitializedAsync() => Reload();
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && RendererInfo.IsInteractive)
+            timer = new Timer(_ => InvokeAsync(async () => { if (!busy) { await Reload(); StateHasChanged(); } }), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+    }
+
+    private async Task Reload() => orders = await OrderSvc.ListKitchenAsync(StoreId);
+
+    private async Task Move(Order o, Func<Task<Result<bool>>> action)
+    {
+        if (busy) return;
+        busy = true;
+        // A lista pode estar atrasada: nunca volta nem mexe num pedido que alguém já adiantou.
+        await Reload();
+        if (orders!.FirstOrDefault(x => x.Id == o.Id)?.Status == o.Status)
+            errors = (await action()).Errors;
+        await Reload();
+        busy = false;
+    }
+
+    private static string Where(Order o) => o.Fulfillment switch
+    {
+        FulfillmentType.DineIn => $"Mesa {o.TableNumber}",
+        FulfillmentType.Delivery => "Entrega",
+        _ => "Retirada",
+    };
+
+    private static int Minutes(Order o) => Math.Max(0, (int)(DateTimeOffset.UtcNow - o.CreatedAt).TotalMinutes);
+
+    public void Dispose() => timer?.Dispose();
+}

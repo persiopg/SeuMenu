@@ -31,6 +31,7 @@ services:
       Email__From: ${EMAIL_FROM:-}
       Email__Password: ${EMAIL_PASSWORD:-}
       Email__SiteUrl: https://${DOMAIN}
+      MercadoPago__AccessToken: ${MERCADOPAGO_ACCESS_TOKEN:-}
       Storage__RootPath: /data/uploads
       DataProtection__KeysPath: /data/keys
     volumes:

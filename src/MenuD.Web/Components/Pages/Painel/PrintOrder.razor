@@ -1,5 +1,5 @@
 @page "/painel/pedidos/{Id:guid}/imprimir"
-@attribute [Authorize(Roles = Roles.StoreOwner)]
+@attribute [Authorize(Roles = Roles.AnyStoreUser)]
 @inherits StorePageBase
 @inject OrderService OrderSvc
 @inject StoreService Stores
@@ -66,7 +66,10 @@ else if (order is not null && store is not null)
 {
     <div class="ticket-actions">
         <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir</button>
-        <a class="btn btn-light" href="/painel/pedidos/@order.Id/imprimir@(Kitchen ? "" : "?via=cozinha")">@(Kitchen ? "Ver pedido completo" : "Via da cozinha")</a>
+        @if (!IsKitchen)
+        {
+            <a class="btn btn-light" href="/painel/pedidos/@order.Id/imprimir@(Kitchen ? "" : "?via=cozinha")">@(Kitchen ? "Ver pedido completo" : "Via da cozinha")</a>
+        }
         <button type="button" class="btn btn-light" onclick="window.close()">Fechar</button>
     </div>
 }
@@ -78,7 +81,8 @@ else if (order is not null && store is not null)
     private Order? order;
     private Store? store;
 
-    private bool Kitchen => string.Equals(Via, "cozinha", StringComparison.OrdinalIgnoreCase);
+    /// <summary>O login da cozinha só vê a via da cozinha (sem preços nem dados do cliente).</summary>
+    private bool Kitchen => IsKitchen || string.Equals(Via, "cozinha", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnStoreInitializedAsync()
     {

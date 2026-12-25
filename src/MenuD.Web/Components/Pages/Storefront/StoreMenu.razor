@@ -7,6 +7,7 @@
 @inject OrderService OrderSvc
 @inject LoyaltyService Loyalty
 @inject CouponService CouponSvc
+@inject GrowthService Growth
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -174,7 +175,7 @@
     @if (cart.Count > 0 && view == View.Menu && editing is null)
     {
         <div class="cart-bar">
-            <button class="btn-brand w-100" @onclick="() => view = View.Cart">
+            <button class="btn-brand w-100" @onclick="OpenCart">
                 <span class="cart-count">@cart.Sum(i => i.Quantity)</span>
                 <span class="cart-label">Ver sacola</span>
                 <span>@Formatting.Money(Subtotal)</span>
@@ -258,6 +259,20 @@
                     @if (cart.Count > 0)
                     {
                         <button class="btn btn-link link-brand px-0 mt-2 fw-semibold text-decoration-none" @onclick="() => view = View.Menu"><Icon Name="plus" Size="16" /> Adicionar mais itens</button>
+                        @if (CanOrder && Suggested is { Count: > 0 } suggested)
+                        {
+                            <div class="suggest" role="group" aria-label="Peça também">
+                                <h4>Peça também</h4>
+                                @foreach (var p in suggested)
+                                {
+                                    <div class="suggest-row" @key="p.Id">
+                                        @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" alt="" /> }
+                                        <span><strong>@p.Name</strong><br />@(p.HasSizes ? $"A partir de {Formatting.Money(p.MinPrice)}" : Formatting.Money(p.Price))</span>
+                                        <button class="btn btn-sm btn-light" @onclick="() => AddSuggested(p)" aria-label="@($"Adicionar {p.Name}")"><Icon Name="plus" Size="14" /> Adicionar</button>
+                                    </div>
+                                }
+                            </div>
+                        }
                         <div class="summary mt-3">
                             <div class="total border-0 mt-0 pt-0"><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
                         </div>
@@ -343,7 +358,7 @@
                     </div>
 
                     <div class="checkout-section">
-                        <h4>Pagamento <small class="fw-normal text-muted small">na entrega/retirada</small></h4>
+                        <h4>Pagamento @if (!(payment == PaymentMethods.Pix && store.ShowPixKey)) { <small class="fw-normal text-muted small">na entrega/retirada</small> }</h4>
                         <div class="pay-options mb-2">
                             @foreach (var m in Formatting.Split(store.PaymentMethods))
                             {
@@ -359,7 +374,14 @@
                         }
                         @if (payment == PaymentMethods.Pix && store.ShowPixKey && !string.IsNullOrEmpty(store.PixKey))
                         {
-                            <div class="info-box mt-2">Chave Pix: <strong>@store.PixKey</strong></div>
+                            @if (PixCode.NormalizeKey(store.PixKey) is not null)
+                            {
+                                <div class="info-box mt-2">O código Pix com o valor certo aparece assim que você enviar o pedido.</div>
+                            }
+                            else
+                            {
+                                <div class="info-box mt-2">Chave Pix: <strong>@store.PixKey</strong></div>
+                            }
                         }
                     </div>
                     }
@@ -461,6 +483,10 @@
                         <div class="done-icon"><Icon Name="check" Size="34" /></div>
                         <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number enviado!</h3>
                         <p class="text-muted">@(dineIn ? "A cozinha já recebeu. É só aguardar na mesa." : "A loja já recebeu seu pedido e vai confirmar em instantes.")</p>
+                        @if (placed.PixCode is { } pix)
+                        {
+                            <div class="text-start mb-3"><PixPayment Code="@pix" Amount="placed.Order.Total" /></div>
+                        }
                         <div class="d-flex flex-column align-items-center gap-2">
                             <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@TrackUrl(placed.Order.Id)"><Icon Name="receipt" /> Acompanhar o pedido</a>
                         </div>
@@ -733,6 +759,32 @@
         editing = new CartItem { Product = p };
     }
 
+    /// <summary>Produtos a sugerir, do mais ao menos indicado (plano Completo).</summary>
+    private List<Guid> suggestionRank = [];
+    private List<Product> Suggested => Suggestions.Pick(suggestionRank, products, cart.Select(i => i.Product).ToList());
+
+    private async Task OpenCart()
+    {
+        view = View.Cart;
+        if (cart.Count > 0 && Plans.Get(store!.Plan).Growth)
+            suggestionRank = await Growth.RankSuggestionsAsync(store.Id, cart.Select(i => i.Product.Id).ToHashSet());
+    }
+
+    /// <summary>Sem tamanho para escolher, vai direto para a sacola.</summary>
+    private async Task AddSuggested(Product p)
+    {
+        var item = new CartItem { Product = p, FromSuggestion = true };
+        if (item.IsComplete)
+        {
+            cart.Add(item);
+            await SaveCart();
+            return;
+        }
+        editingExisting = false;
+        editing = item;
+        view = View.Menu;
+    }
+
     private void EditItem(CartItem item)
     {
         editingExisting = true;
@@ -747,8 +799,9 @@
         var index = cart.FindIndex(i => i.Key == editing.Key);
         if (index >= 0) cart[index] = editing; else cart.Add(editing);
         var wasEditing = editingExisting;
+        var fromSuggestion = editing.FromSuggestion;
         editing = null;
-        if (wasEditing) view = View.Cart;
+        if (wasEditing || fromSuggestion) await OpenCart();
         await SaveCart();
     }
 

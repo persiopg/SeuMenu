@@ -4,6 +4,7 @@
 @rendermode InteractiveServer
 @inherits StorePageBase
 @inject ReportService ReportSvc
+@inject StoreService StoreSvc
 
 <PageTitle>Relatórios - Painel</PageTitle>
 
@@ -30,6 +31,29 @@ else
         <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="wallet" Size="20" /></div><div><div class="stat-label">Ticket médio</div><div class="stat-value">@Formatting.Money(report.AverageTicket)</div></div></div></div>
         <div class="col-6 col-lg-3"><div class="stat"><div class="stat-icon"><Icon Name="x" Size="20" /></div><div><div class="stat-label">Cancelados</div><div class="stat-value">@report.Canceled</div></div></div></div>
     </div>
+
+    @if (details is not null)
+    {
+        <div class="section-card mb-4">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+                <div>
+                    <h2 class="card-title-sm mb-1">Comparação com o período anterior</h2>
+                    <p class="small text-muted mb-0">@Billing.DateText(details.Previous.From) a @Billing.DateText(details.Previous.To)</p>
+                </div>
+                <a class="btn btn-light align-self-start" href="@CsvUrl" download>Baixar planilha</a>
+            </div>
+            <div class="d-flex flex-wrap gap-4">
+                @Compare("Faturamento", report.Revenue, details.Previous.Revenue, Formatting.Money(details.Previous.Revenue))
+                @Compare("Pedidos", report.Orders, details.Previous.Orders, details.Previous.Orders.ToString())
+                @Compare("Ticket médio", report.AverageTicket, details.Previous.AverageTicket, Formatting.Money(details.Previous.AverageTicket))
+                <div><div class="stat-label">Vendido pelo "Peça também"</div><div class="stat-value">@Formatting.Money(details.SuggestedRevenue)</div><div class="small text-muted">@details.SuggestedItems @(details.SuggestedItems == 1 ? "item" : "itens")</div></div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <p class="small text-muted">Comparação entre períodos, vendas por atendente e planilha estão no plano @Plans.CheapestWith(p => p.Growth).Name. <a href="/painel/plano">Ver planos</a></p>
+    }
 
     @if (report.Orders == 0)
     {
@@ -136,6 +160,14 @@ else
             </div>
         </div>
 
+        @if (details is not null)
+        {
+            <div class="row g-4 mt-0">
+                <div class="col-lg-6">@Breakdown("Por forma de pagamento", "Pagamento", details.Payments, "")</div>
+                <div class="col-lg-6">@Breakdown("Por atendente", "Quem lançou", details.Attendants, "Nenhum pedido lançado pela equipe no período.")</div>
+            </div>
+        }
+
         @if (report.Tables.Count > 0)
         {
             var maxTable = report.Tables.Max(t => t.Orders);
@@ -179,8 +211,38 @@ else
 
     private string period = "7d";
     private SalesReport? report;
+    /// <summary>Só no plano com análise de vendas.</summary>
+    private SalesDetails? details;
+    private bool detailed;
 
-    protected override async Task OnStoreInitializedAsync() => await Load();
+    private string CsvUrl => $"/painel/relatorios/pedidos.csv?de={report!.From:yyyy-MM-dd}&ate={report.To:yyyy-MM-dd}";
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        detailed = await StoreSvc.GetAsync(StoreId) is { } store && Plans.Get(store.Plan).Growth;
+        await Load();
+    }
+
+    private static RenderFragment Compare(string label, decimal now, decimal before, string beforeText) => @<div>
+        <div class="stat-label">@label</div>
+        <div class="stat-value">@(SalesDetails.Change(now, before) switch { null => now == 0 ? "Sem vendas" : "Novo", 0 => "Igual", > 0 and var up => $"+{up}%", var down => $"{down}%" })</div>
+        <div class="small text-muted">Antes: @beforeText</div>
+    </div>;
+
+    private static RenderFragment Breakdown(string title, string column, IReadOnlyList<ChannelSales> rows, string empty) => @<div class="section-card h-100">
+        <h2 class="card-title-sm mb-3">@title</h2>
+        @if (rows.Count == 0)
+        {
+            <p class="small text-muted mb-0">@empty</p>
+        }
+        else
+        {
+            <table class="table table-sm align-middle">
+                <thead><tr><th>@column</th><th class="text-end">Pedidos</th><th class="text-end">Vendido</th></tr></thead>
+                <tbody>@foreach (var r in rows) { <tr><td>@r.Channel</td><td class="text-end">@r.Orders</td><td class="text-end">@Formatting.Money(r.Revenue)</td></tr> }</tbody>
+            </table>
+        }
+    </div>;
 
     private async Task SetPeriod(string key)
     {
@@ -199,7 +261,8 @@ else
             "mes-passado" => (month.AddMonths(-1), month.AddDays(-1)),
             _ => (today.AddDays(-6), today),
         };
-        report = await ReportSvc.GetAsync(StoreId, from, to);
+        if (detailed) (report, details) = await ReportSvc.GetDetailedAsync(StoreId, from, to);
+        else report = await ReportSvc.GetAsync(StoreId, from, to);
     }
 
     /// <summary>Altura/largura da barra (mínimo de 2% para não sumir quando há venda).</summary>

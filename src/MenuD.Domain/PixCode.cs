@@ -36,7 +36,45 @@ public static class PixCode
         if (key.StartsWith('+')) return digits.Length is 12 or 13 && digits.StartsWith("55") ? "+" + digits : null;
         if (key.StartsWith('(')) return digits.Length is 10 or 11 ? "+55" + digits : null;
         var onlyNumber = key.All(c => char.IsAsciiDigit(c) || c is '.' or '-' or '/' or ' ');
-        return onlyNumber && digits.Length is 11 or 14 ? digits : null;
+        if (!onlyNumber) return null;
+        // 11 números sem parênteses podem ser CPF ou celular: errar aqui mandaria o dinheiro para outra pessoa.
+        if (digits.Length == 11) return IsCpf(digits) ? digits : digits[2] == '9' ? "+55" + digits : null;
+        return digits.Length == 14 ? digits : null;
+    }
+
+    /// <summary>Como a chave foi entendida, para a pessoa conferir. Null se inválida.</summary>
+    public static string? DescribeKey(string? input) => NormalizeKey(input) switch
+    {
+        null => null,
+        ['+', ..] key => $"celular {Formatting.PhoneDisplay(key)}",
+        { Length: 11 } key => $"CPF {key[..3]}.{key[3..6]}.{key[6..9]}-{key[9..]}",
+        { Length: 14 } key => $"CNPJ {key[..2]}.{key[2..5]}.{key[5..8]}/{key[8..12]}-{key[12..]}",
+        var key when key.Contains('@') => $"e-mail {key}",
+        _ => "chave aleatória",
+    };
+
+    /// <summary>
+    /// Pix copia e cola do pedido, com o valor certo. Null se a loja não cobra o Pix antes, se a chave é inválida
+    /// ou se não há mais o que pagar.
+    /// </summary>
+    public static string? ForOrder(Store store, Order order)
+    {
+        if (!store.ShowPixKey || order.PaymentMethod != PaymentMethods.Pix || order.PaidAt is not null || order.Total <= 0
+            || order.Status is OrderStatus.Completed or OrderStatus.Canceled) return null;
+        return NormalizeKey(store.PixKey) is { } key
+            ? Build(key, store.Name, string.IsNullOrWhiteSpace(store.City) ? "BRASIL" : store.City, order.Total, $"PEDIDO{order.Number}")
+            : null;
+    }
+
+    private static bool IsCpf(string d)
+    {
+        if (d.Distinct().Count() == 1) return false;
+        int Check(int length)
+        {
+            var rest = Enumerable.Range(0, length).Sum(i => (d[i] - '0') * (length + 1 - i)) * 10 % 11;
+            return rest == 10 ? 0 : rest;
+        }
+        return Check(9) == d[9] - '0' && Check(10) == d[10] - '0';
     }
 
     /// <summary>CRC-16/CCITT-FALSE.</summary>

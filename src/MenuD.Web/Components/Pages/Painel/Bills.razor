@@ -1,0 +1,200 @@
+@page "/painel/contas"
+@attribute [Authorize(Roles = Roles.Floor)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject OrderService OrderSvc
+@inject StoreService Stores
+@implements IDisposable
+
+<PageTitle>Contas das mesas - Painel</PageTitle>
+
+<PageHeader Title="Contas das mesas" Subtitle="Os pedidos de cada mesa juntos, até a conta ser paga. Atualiza sozinha a cada 15 segundos.">
+    @if (dineIn)
+    {
+        <a class="btn btn-primary" href="/painel/pedidos/novo"><Icon Name="plus" Size="16" /> Novo pedido</a>
+    }
+</PageHeader>
+
+<ErrorList Errors="errors" />
+@if (message is not null) { <div class="alert alert-success py-2" role="status">@message</div> }
+
+@if (loaded && !dineIn)
+{
+    @if (IsOwner)
+    {
+        <PlanLocked Title="Atendimento em mesa não está no seu plano" Needed="Plans.CheapestWith(p => p.DineIn)" />
+    }
+    else
+    {
+        <div class="section-card empty-state"><strong>O atendimento em mesa não está ativo</strong>Fale com o responsável pela loja.</div>
+    }
+}
+else if (bills is { Count: 0 })
+{
+    <div class="section-card empty-state">
+        <div class="icon-wrap"><Icon Name="hash" Size="26" /></div>
+        <strong>Nenhuma conta aberta</strong>
+        Quando uma mesa pedir, a conta dela aparece aqui.
+    </div>
+}
+else if (bills is not null)
+{
+    @foreach (var bill in bills)
+    {
+        var open = openTable == TableBills.Key(bill.Table);
+        var ready = bill.Orders.Count(o => o.Status == OrderStatus.Ready);
+        <div class="order-card" @key="bill.Table">
+            <button type="button" class="bill-head" aria-expanded="@(open ? "true" : "false")" @onclick="() => Toggle(bill)">
+                <strong>Mesa @bill.Table</strong>
+                <span class="small text-muted">@bill.Orders.Count @(bill.Orders.Count == 1 ? "pedido" : "pedidos") · desde @When(bill.OpenedAt)</span>
+                @if (ready > 0) { <span class="badge badge-soft-ready">@ready para servir</span> }
+                <span class="order-total">@Formatting.Money(bill.Total)</span>
+                <Icon Name="@(open ? "chevron-down" : "chevron-right")" Size="16" Class="text-muted" />
+            </button>
+            @if (open)
+            {
+                var chosen = bill.Orders.Where(o => !skipped.Contains(o.Id)).ToList();
+                var total = chosen.Sum(o => o.Total);
+                var service = withService ? TableBills.Service(total) : 0m;
+                <div class="order-body">
+                    @foreach (var o in bill.Orders)
+                    {
+                        <div class="bill-order" @key="o.Id">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <label class="d-flex align-items-center gap-2 me-auto">
+                                    <input type="checkbox" class="form-check-input m-0" checked="@(!skipped.Contains(o.Id))" @onchange="() => ToggleOrder(o.Id)" />
+                                    <span><strong>#@o.Number</strong> @o.CustomerName <span class="small text-muted">@When(o.CreatedAt)</span></span>
+                                </label>
+                                <span class="badge badge-soft">@OrderFlow.Label(o.Status)</span>
+                                @if (o.Status == OrderStatus.Ready)
+                                {
+                                    <button class="btn btn-sm btn-light" @onclick="() => Served(o)">Marcar como servido</button>
+                                }
+                                <strong>@Formatting.Money(o.Total)</strong>
+                            </div>
+                            <div class="small text-muted ps-4">@string.Join(", ", o.Items.Select(i => $"{i.Quantity}× {i.Title}"))</div>
+                        </div>
+                    }
+
+                    <p class="small text-muted mt-2">Para cobrar só uma parte da mesa, desmarque os outros pedidos.</p>
+                    <div class="form-check form-switch">
+                        <input id="service" type="checkbox" class="form-check-input" @bind="withService" />
+                        <label for="service" class="form-check-label">Somar 10% de serviço (opcional para o cliente)</label>
+                    </div>
+                    <div class="bill-total">
+                        @if (withService)
+                        {
+                            <div><span>Consumo</span><span>@Formatting.Money(total)</span></div>
+                            <div><span>Serviço (10%)</span><span>@Formatting.Money(service)</span></div>
+                        }
+                        <div class="fw-bold"><span>Total a cobrar</span><span>@Formatting.Money(total + service)</span></div>
+                        <div>
+                            <label for="people">Dividir por <input id="people" type="number" min="1" max="50" class="form-control form-control-sm d-inline-block" style="width:72px" @bind="people" @bind:event="oninput" /> pessoas</label>
+                            <span>@Formatting.Money(TableBills.PerPerson(total + service, people)) cada</span>
+                        </div>
+                    </div>
+
+                    <div class="field-label mt-3">Como foi pago</div>
+                    <div class="pay-options">
+                        @foreach (var m in Formatting.Split(methods))
+                        {
+                            <button class="@(method == m ? "active" : "")" @onclick="() => method = m">@Formatting.PaymentLabel(m)</button>
+                        }
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap mt-3">
+                        <button class="btn btn-primary" disabled="@(busy || chosen.Count == 0 || method == PaymentMethods.None)" @onclick="() => Close(bill, chosen)">
+                            Recebi @Formatting.Money(total + service), fechar @(chosen.Count == bill.Orders.Count ? "conta" : "esta parte")
+                        </button>
+                        <a class="btn btn-light" href="/painel/pedidos/novo?mesa=@Uri.EscapeDataString(bill.Table)"><Icon Name="plus" Size="16" /> Pedido para a mesa</a>
+                        <a class="btn btn-light" target="_blank" rel="noopener" href="/painel/contas/imprimir?mesa=@Uri.EscapeDataString(bill.Table)&servico=@(withService ? 1 : 0)"><Icon Name="printer" Size="16" /> Imprimir conta</a>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<TableBill>? bills;
+    private readonly HashSet<Guid> skipped = [];
+    private string? openTable;
+    private PaymentMethods methods;
+    private PaymentMethods method;
+    private bool withService;
+    private int people = 1;
+    private bool loaded;
+    private bool dineIn;
+    private bool busy;
+    private string? message;
+    private IReadOnlyList<string>? errors;
+    private Timer? timer;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        var store = await Stores.GetAsync(StoreId);
+        dineIn = store is not null && Plans.Get(store.Plan).DineIn;
+        methods = store?.PaymentMethods ?? PaymentMethods.None;
+        if (dineIn) await Reload();
+        loaded = true;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender && dineIn && RendererInfo.IsInteractive)
+            timer = new Timer(_ => InvokeAsync(async () => { if (!busy) { await Reload(); StateHasChanged(); } }), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+    }
+
+    private async Task Reload() => bills = await OrderSvc.ListOpenBillsAsync(StoreId);
+
+    private void Toggle(TableBill bill)
+    {
+        var key = TableBills.Key(bill.Table);
+        openTable = openTable == key ? null : key;
+        ResetChoices();
+        message = null;
+        errors = null;
+    }
+
+    private void ResetChoices()
+    {
+        skipped.Clear();
+        method = PaymentMethods.None;
+        withService = false;
+        people = 1;
+    }
+
+    private void ToggleOrder(Guid id)
+    {
+        if (!skipped.Remove(id)) skipped.Add(id);
+    }
+
+    private async Task Served(Order o)
+    {
+        errors = (await OrderSvc.SetStatusAsync(StoreId, o.Id, OrderStatus.Completed, changedBy: UserName)).Errors;
+        await Reload();
+    }
+
+    private async Task Close(TableBill bill, List<Order> chosen)
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        var result = await OrderSvc.CloseBillAsync(StoreId, chosen.Select(o => o.Id).ToList(), method, UserName);
+        errors = result.Errors;
+        if (result.Succeeded)
+        {
+            message = chosen.Count == bill.Orders.Count ? $"Conta da mesa {bill.Table} fechada." : $"Parte da mesa {bill.Table} paga. O resto continua aberto.";
+            if (chosen.Count == bill.Orders.Count) openTable = null;
+            ResetChoices();
+        }
+        await Reload();
+        busy = false;
+    }
+
+    /// <summary>Só a hora se for de hoje; com a data se a conta ficou de outro dia.</summary>
+    private static string When(DateTimeOffset at) =>
+        Billing.BrazilTime(at).ToString(Billing.Today(at) == Billing.Today(DateTimeOffset.UtcNow) ? "HH:mm" : "dd/MM HH:mm");
+
+    public void Dispose() => timer?.Dispose();
+}

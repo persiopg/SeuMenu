@@ -79,6 +79,8 @@ else
                 {
                     <span class="badge badge-soft" title="Cliente com carteirinha: ganha selo quando o pedido for concluído"><Icon Name="gift" Size="12" /> Carteirinha</span>
                 }
+                @if (o.PaidAt is not null) { <span class="badge badge-soft-success">Pago</span> }
+                @if (o.KitchenDoneAt is not null && o.Status == OrderStatus.Confirmed) { <span class="badge badge-soft-ready">Cozinha terminou</span> }
                 <span class="order-total">@Formatting.Money(o.Total)</span>
                 <span class="badge @StatusClass(o.Status)">@StatusLabel(o.Status)</span>
                 <Icon Name="@(expanded.Contains(o.Id) ? "chevron-down" : "chevron-right")" Size="16" Class="text-muted" />
@@ -118,6 +120,14 @@ else
                         {
                             <button class="btn btn-sm @(first ? "btn-primary" : "btn-light")" @onclick="() => SetStatus(o, s)">@ActionLabel(o, s)</button>
                             first = false;
+                        }
+                        @if (o.Fulfillment == FulfillmentType.DineIn)
+                        {
+                            @if (o.PaidAt is null && o.Status != OrderStatus.Canceled) { <a class="btn btn-sm btn-light" href="/painel/contas">Ver conta da mesa</a> }
+                        }
+                        else if (pixAhead && o.PaymentMethod == PaymentMethods.Pix && o.Status != OrderStatus.Canceled)
+                        {
+                            <button class="btn btn-sm btn-light" @onclick="() => SetPaid(o)">@(o.PaidAt is null ? "Pix recebido" : "Desmarcar pagamento")</button>
                         }
                         <a class="btn btn-sm btn-light" href="/painel/pedidos/@o.Id/imprimir" target="_blank" rel="noopener"><Icon Name="printer" Size="15" /> Imprimir</a>
                         @if (backFor != o.Id)
@@ -203,11 +213,14 @@ else
     private bool printerOpen;
     private bool pushOpen;
     private bool loyaltyOn;
+    /// <summary>A loja cobra o Pix antes, pelo código do pedido.</summary>
+    private bool pixAhead;
 
     protected override async Task OnStoreInitializedAsync()
     {
         var store = await StoreSvc.GetAsync(StoreId);
         storeName = store?.Name;
+        pixAhead = store?.ShowPixKey == true;
         loyaltyOn = store?.LoyaltyActiveAt(DateTimeOffset.UtcNow) == true;
         await Reload();
     }
@@ -228,6 +241,12 @@ else
     private async Task SetStatus(Order o, OrderStatus status)
     {
         errors = (await OrderSvc.SetStatusAsync(StoreId, o.Id, status, changedBy: UserName)).Errors;
+        await Reload();
+    }
+
+    private async Task SetPaid(Order o)
+    {
+        errors = (await OrderSvc.SetPaidAsync(StoreId, o.Id, o.PaidAt is null)).Errors;
         await Reload();
     }
 

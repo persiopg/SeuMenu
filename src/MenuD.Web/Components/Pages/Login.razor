@@ -69,7 +69,7 @@
         // Já logado (ex.: lojista tentando abrir /admin): manda para a área certa.
         var user = (await AuthState!).User;
         if (user.Identity?.IsAuthenticated == true && HttpMethods.IsGet(HttpContext!.Request.Method))
-            Nav.NavigateTo(HomeFor(user));
+            Nav.NavigateTo(Roles.HomeFor(user));
     }
 
     [CascadingParameter] private HttpContext? HttpContext { get; set; }
@@ -82,15 +82,12 @@
         if (!result.Succeeded) { error = "E-mail ou senha inválidos."; return; }
 
         var appUser = await Users.FindByEmailAsync(Input.Email.Trim());
-        var isAdmin = appUser is not null && await Users.IsInRoleAsync(appUser, Roles.SuperAdmin);
-        var home = isAdmin ? "/admin" : "/painel";
+        var home = Roles.HomeFor(await SignIn.CreateUserPrincipalAsync(appUser!));
 
         // Só aceita returnUrl local e da área correta.
         var target = ReturnUrl is { Length: > 1 } r && r.StartsWith('/') && !r.StartsWith("//") && r.StartsWith(home) ? r : home;
         Nav.NavigateTo(target);
     }
-
-    private static string HomeFor(ClaimsPrincipal user) => user.IsInRole(Roles.SuperAdmin) ? "/admin" : "/painel";
 
     private sealed class LoginInput
     {

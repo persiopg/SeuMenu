@@ -124,13 +124,17 @@
                         <label for="pm-@method" class="form-check-label">@Formatting.PaymentLabel(method)</label>
                     </div>
                 }
-                <label class="form-label mt-3">Chave Pix (opcional)</label>
-                <input class="form-control" @bind="store.PixKey" />
+                <label class="form-label mt-3" for="pix-key">Chave Pix (opcional)</label>
+                <input id="pix-key" class="form-control" maxlength="120" @bind="store.PixKey" />
+                @if (!string.IsNullOrWhiteSpace(store.PixKey))
+                {
+                    <div class="form-text">@(PixCode.DescribeKey(store.PixKey) is { } key ? $"Entendemos como: {key}. Confira antes de salvar." : "Chave não reconhecida. Celular: escreva com DDD, ex.: (11) 99999-9999.")</div>
+                }
                 <div class="form-check form-switch mt-2">
                     <input id="show-pix" class="form-check-input" type="checkbox" role="switch" @bind="store.ShowPixKey" />
-                    <label for="show-pix" class="form-check-label">Mostrar a chave na finalização, para o cliente pagar antes</label>
+                    <label for="show-pix" class="form-check-label">Cobrar o Pix pelo pedido: o cliente recebe um código com o valor certo</label>
                 </div>
-                <div class="form-text">Deixe desligado se você cobra o Pix na maquininha, na entrega ou na retirada.</div>
+                <div class="form-text">Confira no seu banco se o dinheiro entrou e clique em "Pix recebido" no pedido. Deixe desligado se você cobra o Pix na maquininha, na entrega ou na retirada.</div>
             </div>
         </div>
     </div>

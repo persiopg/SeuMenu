@@ -1,7 +1,9 @@
-@* Os planos lado a lado (página inicial e "Meu plano"). *@
+@* Os planos lado a lado (página inicial e "Meu plano"). Do segundo em diante, só o que muda. *@
 <div class="plan-grid">
-    @foreach (var p in Plans.All)
+    @for (var i = 0; i < Plans.All.Count; i++)
     {
+        var p = Plans.All[i];
+        var below = i == 0 ? null : Plans.All[i - 1];
         <div class="plan-card @(p.Plan == Current ? "current" : "")">
             <div class="plan-head">
                 <h3 class="plan-name">@p.Name</h3>
@@ -11,10 +13,11 @@
             <div class="plan-price"><strong>R$ @p.MonthlyPrice.ToString("0")</strong> por mês</div>
             <div class="plan-yearly">No anual, <strong>R$ @p.YearlyMonthlyPrice.ToString("0") por mês</strong> (@Formatting.Money(p.YearlyTotal) por ano)</div>
             <ul class="plan-features">
-                <li><Icon Name="check" Size="16" /> @p.ProductsText</li>
-                <li><Icon Name="check" Size="16" /> Pedidos de entrega e retirada direto no painel</li>
-                <li class="@(p.DineIn ? "" : "off")"><Icon Name="@(p.DineIn ? "check" : "x")" Size="16" /> <span>@(p.DineIn ? "Atendimento em mesa com QR code" : "Sem atendimento em mesa")</span></li>
-                <li class="@(p.Loyalty ? "" : "off")"><Icon Name="@(p.Loyalty ? "check" : "x")" Size="16" /> <span>@(p.Loyalty ? "Carteirinha de fidelidade" : "Sem carteirinha de fidelidade")</span></li>
+                @if (below is not null) { <li class="plan-plus"><strong>Tudo do @below.Name, e mais:</strong></li> }
+                @foreach (var text in p.Highlights)
+                {
+                    <li><Icon Name="check" Size="16" /> <span>@text</span></li>
+                }
             </ul>
         </div>
     }

@@ -8,6 +8,8 @@ public class Order : Entity
     public OrderStatus Status { get; set; } = OrderStatus.Sent;
     /// <summary>Onde o pedido foi feito: cardápio online ou lançado no painel.</summary>
     public OrderOrigin Origin { get; set; }
+    /// <summary>Nome de quem lançou no painel. Null no cardápio online.</summary>
+    public string? CreatedBy { get; set; }
 
     public string CustomerName { get; set; } = "";
     public string CustomerPhone { get; set; } = "";
@@ -21,6 +23,16 @@ public class Order : Entity
     public PaymentMethods PaymentMethod { get; set; }
     /// <summary>Troco para (somente dinheiro).</summary>
     public decimal? ChangeFor { get; set; }
+    /// <summary>
+    /// Quando a loja confirmou o pagamento (Pix recebido ou conta da mesa fechada). Null = não confirmado.
+    /// Na mesa, enquanto for null o pedido faz parte da conta aberta.
+    /// </summary>
+    public DateTimeOffset? PaidAt { get; set; }
+    /// <summary>
+    /// Quando a cozinha terminou. Separado do status porque, na entrega, "Pronto" aparece para o cliente
+    /// como "Saiu para entrega", e isso só quem despacha pode dizer.
+    /// </summary>
+    public DateTimeOffset? KitchenDoneAt { get; set; }
     public string? Notes { get; set; }
 
     /// <summary>Carteirinha do cliente (null se ele não usou). Some se o cliente excluir a conta.</summary>
@@ -91,6 +103,8 @@ public class OrderItem : Entity
     public decimal UnitPrice { get; set; }
     public int Quantity { get; set; }
     public string? Notes { get; set; }
+    /// <summary>O cliente adicionou pelo "Peça também" da sacola.</summary>
+    public bool FromSuggestion { get; set; }
     public List<string> RemovedIngredients { get; set; } = [];
     public List<OrderItemAddon> Addons { get; set; } = [];
 

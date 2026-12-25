@@ -63,6 +63,15 @@
             }
         }
 
+        @if (tracked.PixCode is { } pix)
+        {
+            <PixPayment Code="@pix" Amount="o.Total" />
+        }
+        else if (o.PaidAt is not null && o.Status != OrderStatus.Canceled)
+        {
+            <p class="track-hint"><strong>Pagamento confirmado pela loja.</strong></p>
+        }
+
         <div class="track-section">
             @foreach (var i in o.Items)
             {

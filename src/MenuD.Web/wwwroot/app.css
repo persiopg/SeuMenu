@@ -808,3 +808,43 @@ a:hover { color: var(--sm-primary-hover); }
 
 /* Avisos no celular */
 .push-on { display: flex; align-items: center; gap: 10px; background: #ECFDF5; color: #065F46; border-radius: 12px; padding: 10px 12px; }
+
+/* Página inicial: exemplos, dúvidas e contato */
+.landing-sample { display: grid; gap: 4px; margin-top: 14px; padding: 12px; border-radius: 12px; background: #F9FAFB; border: 1px solid var(--sm-line); font-size: .88rem; color: #374151; }
+.landing-faq { display: grid; gap: 10px; }
+.landing-faq details { background: #fff; border: 1px solid var(--sm-line); border-radius: 12px; padding: 14px 18px; }
+.landing-faq summary { font-weight: 700; color: var(--sm-ink); cursor: pointer; }
+.landing-faq p { margin: 10px 0 0; color: #4B5563; }
+.landing-contact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 20px; padding: 20px; border-radius: var(--sm-radius); background: var(--sm-primary-soft); }
+
+/* Contas das mesas */
+.bill-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; width: 100%; border: 0; background: none; text-align: left; padding: 14px 16px; }
+.bill-order { padding: 10px 0; border-bottom: 1px solid var(--sm-line); }
+.bill-total { margin-top: 10px; display: grid; gap: 6px; }
+.bill-total > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+
+/* Cozinha */
+.kitchen-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); align-items: start; }
+.kitchen-card { background: #fff; border: 1px solid var(--sm-line); border-top: 5px solid #3B82F6; border-radius: 14px; padding: 14px; box-shadow: var(--sm-shadow); }
+.kitchen-card.st-Sent { border-top-color: #F59E0B; }
+.kitchen-head { display: flex; justify-content: space-between; gap: 10px; font-size: 1.05rem; }
+.kitchen-items { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 10px; font-size: 1.05rem; }
+.kitchen-without { font-weight: 700; color: #B91C1C; }
+
+/* Pix do pedido */
+.pix-order { border: 1px solid var(--sm-line); border-radius: 14px; padding: 14px; margin: 14px 0; background: #fff; }
+
+/* Meu plano: escolher como pagar */
+.pay-choice { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.pay-choice > div { display: grid; gap: 10px; align-content: start; border: 1px solid var(--sm-line); border-radius: 14px; padding: 16px; }
+
+/* Peça também (sacola) e Trazer de volta (painel) */
+.suggest { margin-top: 16px; border: 1px solid var(--sm-line); border-radius: 14px; padding: 12px 14px; }
+.suggest h4 { font-size: .95rem; font-weight: 700; margin: 0 0 4px; }
+.suggest-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; font-size: .9rem; }
+.suggest-row img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; flex: none; }
+.suggest-row > span { flex: 1; min-width: 0; }
+.suggest-row .btn { min-height: 40px; }
+.winback-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; }
+.winback-row + .winback-row { border-top: 1px solid var(--sm-line); }
+.winback-row .btn { min-height: 40px; }

@@ -95,6 +95,7 @@ public class NewPagesTests(MenuDFactory factory) : IClassFixture<MenuDFactory>
     [InlineData("/painel/cupons")]
     [InlineData("/painel/relatorios")]
     [InlineData("/painel/clientes")]
+    [InlineData("/painel/clientes/voltar")]
     public async Task New_panel_pages_require_login(string url)
     {
         var res = await Client().GetAsync(url);

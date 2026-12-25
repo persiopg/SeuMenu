@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace MenuD.Domain;
 
-/// <summary>Mensalidade confirmada pelo SuperAdmin ("Recebi").</summary>
+/// <summary>Mensalidade recebida: confirmada pelo SuperAdmin ("Recebi") ou cobrada no cartão.</summary>
 public class StorePayment : Entity
 {
     public Guid StoreId { get; set; }
@@ -14,6 +14,8 @@ public class StorePayment : Entity
     public DateOnly? PreviousDueDate { get; set; }
     public DateOnly NewDueDate { get; set; }
     public string RecordedBy { get; set; } = "";
+    /// <summary>Id do pagamento no Mercado Pago (só cartão). Único: a mesma cobrança nunca entra duas vezes.</summary>
+    public string? ExternalId { get; set; }
 }
 
 /// <summary>Aviso de cobrança enviado por e-mail. O automático sai uma vez por tipo em cada vencimento.</summary>
@@ -66,7 +68,7 @@ public static class Billing
     /// <summary>Dias de tolerância depois do vencimento.</summary>
     public const int GraceDays = 7;
     /// <summary>Dias grátis da loja criada pelo próprio lojista no site (o primeiro vencimento cai depois disso).</summary>
-    public const int TrialDays = 7;
+    public const int TrialDays = 14;
 
     private static readonly TimeSpan BrazilOffset = TimeSpan.FromHours(-3);
 
@@ -87,10 +89,20 @@ public static class Billing
     public static DateOnly SuspendsOn(DateOnly due) => due.AddDays(GraceDays + 1);
 
     /// <summary>Valor de uma cobrança: o mês, ou o ano inteiro no anual.</summary>
-    public static decimal AmountDue(Store store)
+    public static decimal AmountDue(Store store) => AmountFor(store.Plan, store.BillingCycle);
+
+    public static decimal AmountFor(StorePlan plan, BillingCycle cycle) =>
+        cycle == BillingCycle.Yearly ? Plans.Get(plan).YearlyTotal : Plans.Get(plan).MonthlyPrice;
+
+    /// <summary>
+    /// Vencimento depois de uma cobrança no cartão. Segue a próxima cobrança do Mercado Pago, para a loja não aparecer
+    /// atrasada todo mês só porque o cartão foi cadastrado depois do vencimento. Nunca encurta o que já estava pago.
+    /// </summary>
+    public static DateOnly DueAfterCharge(DateOnly? due, BillingCycle cycle, DateOnly chargedOn, DateOnly? nextCharge)
     {
-        var plan = Plans.Get(store.Plan);
-        return store.BillingCycle == BillingCycle.Yearly ? plan.YearlyTotal : plan.MonthlyPrice;
+        var from = due > chargedOn ? due.Value : chargedOn;
+        if (nextCharge > from.AddDays(7)) return nextCharge.Value;
+        return cycle == BillingCycle.Yearly ? from.AddYears(1) : from.AddMonths(1);
     }
 
     /// <summary>

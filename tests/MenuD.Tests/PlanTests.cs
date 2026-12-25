@@ -47,8 +47,8 @@ public class PlanTests
     }
 
     [Theory]
-    [InlineData(StorePlan.Essencial, 120, 90, false, false)]
-    [InlineData(StorePlan.Salao, 200, 170, true, false)]
+    [InlineData(StorePlan.Essencial, 120, 90, true, true)]
+    [InlineData(StorePlan.Salao, 200, 170, true, true)]
     [InlineData(StorePlan.Completo, 300, 250, true, true)]
     public void Each_plan_has_its_price_and_features(StorePlan plan, int monthly, int yearly, bool dineIn, bool loyalty)
     {
@@ -94,9 +94,9 @@ public class PlanTests
     }
 
     [Theory]
-    [InlineData(StorePlan.Essencial, false)]
-    [InlineData(StorePlan.Salao, true)]
-    public async Task Table_orders_need_the_plan_online_and_at_the_counter(StorePlan plan, bool allowed)
+    [InlineData(StorePlan.Essencial)]
+    [InlineData(StorePlan.Salao)]
+    public async Task Table_orders_work_in_every_plan_online_and_at_the_counter(StorePlan plan)
     {
         SetPlan(plan);
         var product = Fill(1)[0];
@@ -107,19 +107,20 @@ public class PlanTests
             Items = [new CartLine { ProductId = product.Id, Quantity = 1 }],
         };
 
-        Assert.Equal(allowed, (await orders.PlaceOrderAsync("loja", Table())).Succeeded);
-        Assert.Equal(allowed, (await orders.PlaceCounterOrderAsync(store.Id, Table())).Succeeded);
+        Assert.True((await orders.PlaceOrderAsync("loja", Table())).Succeeded);
+        Assert.True((await orders.PlaceCounterOrderAsync(store.Id, Table())).Succeeded);
     }
 
     [Theory]
-    [InlineData(StorePlan.Salao, false)]
-    [InlineData(StorePlan.Completo, true)]
-    public async Task Loyalty_needs_the_top_plan(StorePlan plan, bool allowed)
+    [InlineData(StorePlan.Essencial)]
+    [InlineData(StorePlan.Salao)]
+    [InlineData(StorePlan.Completo)]
+    public async Task Loyalty_is_in_every_plan(StorePlan plan)
     {
         SetPlan(plan);
         var result = await new LoyaltyService(factory, TimeProvider.System)
             .SaveSettingsAsync(store.Id, new LoyaltySettings { Enabled = true, StampsRequired = 10, Reward = "1 X-Burger" });
-        Assert.Equal(allowed, result.Succeeded);
+        Assert.True(result.Succeeded);
     }
 
     [Fact]

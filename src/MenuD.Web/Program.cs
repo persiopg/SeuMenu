@@ -1,8 +1,11 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.FileProviders;
 using MenuD.Infrastructure;
 using MenuD.Infrastructure.Data;
+using MenuD.Domain;
+using MenuD.Infrastructure.Services;
 using MenuD.Infrastructure.Storage;
 using MenuD.Web;
 using MenuD.Web.Components;
@@ -14,6 +17,12 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.ContentRootPath);
 builder.Services.AddHostedService<BillingReminderWorker>();
+// Mensalidade no cartão (Mercado Pago). Sem o token configurado, fica desligada.
+builder.Services.AddHttpClient<MenuD.Infrastructure.Services.ICardGateway, MenuD.Infrastructure.Services.MercadoPagoGateway>((sp, c) =>
+{
+    c.BaseAddress = new Uri(sp.GetRequiredService<MenuD.Infrastructure.Services.MercadoPagoOptions>().BaseUrl);
+    c.Timeout = TimeSpan.FromSeconds(15);
+});
 // Consulta de CEP (ViaCEP) para preencher o endereço de entrega.
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<MenuD.Infrastructure.Services.CepService>(c => c.BaseAddress = new Uri(MenuD.Infrastructure.Services.CepService.BaseUrl));
@@ -93,6 +102,13 @@ app.MapPost("/logout", async (SignInManager<ApplicationUser> signIn) =>
     return Results.Redirect("/login");
 });
 app.MapCustomerEndpoints();
+
+// Planilha de pedidos dos relatórios (plano com análise de vendas).
+app.MapGet("/painel/relatorios/pedidos.csv", async (DateOnly de, DateOnly ate, ClaimsPrincipal user, StoreService stores, ReportService reports, CancellationToken ct) =>
+{
+    if (user.GetStoreId() is not { } storeId || await stores.GetAsync(storeId, ct) is not { } store || !Plans.Get(store.Plan).Growth) return Results.Forbid();
+    return Results.File(await reports.GetCsvAsync(storeId, de, ate, ct), "text/csv; charset=utf-8", $"pedidos-{de:yyyy-MM-dd}-a-{ate:yyyy-MM-dd}.csv");
+}).RequireAuthorization(p => p.RequireRole(Roles.StoreOwner));
 
 await DbSeeder.SeedAsync(app.Services);
 

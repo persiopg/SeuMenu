@@ -1,13 +1,14 @@
 @page "/"
 @inject StoreService Stores
+@inject BillingService BillingSvc
 
-<PageTitle>Menu-D - Cardápio digital com pedidos direto no seu painel</PageTitle>
+<PageTitle>Menu-D - Cardápio digital que faz o cliente voltar</PageTitle>
 <HeadContent>
     <meta name="description" content="@Description" />
     <link rel="canonical" href="@Brand.SiteUrl/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="@Brand.Name" />
-    <meta property="og:title" content="Menu-D - Cardápio digital com pedidos direto no seu painel" />
+    <meta property="og:title" content="Menu-D - Cardápio digital que faz o cliente voltar" />
     <meta property="og:description" content="@Description" />
     <meta property="og:url" content="@Brand.SiteUrl/" />
     <meta property="og:image" content="@Brand.SiteUrl/og.png" />
@@ -23,8 +24,8 @@
         <div class="row align-items-center gy-5 gx-lg-5">
             <div class="col-lg-6">
                 <span class="eyebrow"><Icon Name="sparkles" Size="14" /> Delivery, retirada e mesa</span>
-                <h1>Seu cardápio digital, com o pedido <em>direto no seu painel</em>.</h1>
-                <p class="lead mt-3 mb-4">O cliente escolhe, personaliza e envia. Você recebe tudo organizado, sem anotar nada e sem pagar comissão por pedido.</p>
+                <h1>O cardápio digital que faz o cliente <em>pedir de novo</em>.</h1>
+                <p class="lead mt-3 mb-4">O pedido chega pronto no seu painel. E o Menu-D lembra o que cada cliente gosta, dá selos de fidelidade e deixa a mensagem pronta para chamar quem sumiu. Sem comissão por pedido.</p>
                 <div class="d-flex gap-2 flex-wrap">
                     @if (hasDemo)
                     {
@@ -32,6 +33,7 @@
                     }
                     <a class="btn btn-light btn-lg fs-6 px-4" href="/cadastro">Criar minha loja grátis</a>
                 </div>
+                <p class="small text-muted mt-3 mb-0">@Billing.TrialDays dias grátis, sem cartão de crédito.</p>
             </div>
             <div class="col-lg-6">
                 <div class="phone" aria-hidden="true">
@@ -55,6 +57,31 @@
         </div>
     </section>
 
+    <section class="mb-5" id="cliente-volta">
+        <h2 class="fw-bold mb-2" style="font-size:1.6rem">Feito para o cliente voltar</h2>
+        <p class="text-muted mb-4">Vem em todos os planos.</p>
+        <div class="steps">
+            <div class="step">
+                <div class="step-n"><Icon Name="refresh" /></div>
+                <h3>O de sempre</h3>
+                <p>O cliente liga ou chega no balcão, e o painel mostra o que ele costuma pedir. É só confirmar.</p>
+                <div class="landing-sample"><strong>Ana · pediu 6 vezes</strong><span>1× X-Bacon, sem cebola</span><span>1× Suco natural</span></div>
+            </div>
+            <div class="step">
+                <div class="step-n"><Icon Name="gift" /></div>
+                <h3>Carteirinha de selos</h3>
+                <p>O cliente junta selos no celular e troca pelo prêmio que você escolher. Sem cartão de papel para perder.</p>
+                <div class="landing-sample"><strong>8 de 10 selos</strong><StampDots Filled="8" Required="10" Small="true" /><span>Prêmio: 1 X-Burger</span></div>
+            </div>
+            <div class="step">
+                <div class="step-n"><Icon Name="whatsapp" /></div>
+                <h3>Mensagens prontas</h3>
+                <p>Chame quem sumiu, ofereça o de sempre ou mande um cupom. O texto já vem escrito e você envia pelo seu WhatsApp.</p>
+                <div class="landing-sample"><span>"Olá, Ana! Aqui é da Zabala Burger. Faz um tempinho que você não pede com a gente e sentimos sua falta!"</span></div>
+            </div>
+        </div>
+    </section>
+
     <section>
         <h2 class="fw-bold mb-4" style="font-size:1.6rem">Como funciona</h2>
         <div class="steps">
@@ -69,6 +96,24 @@
         <PlanCards />
     </section>
 
+    <section class="mt-5" id="duvidas">
+        <h2 class="fw-bold mb-4" style="font-size:1.6rem">Dúvidas comuns</h2>
+        <div class="landing-faq">
+            <details><summary>Vocês cobram comissão por pedido?</summary><p>Não. Você paga só a mensalidade do plano.</p></details>
+            <details><summary>Como funciona o teste grátis?</summary><p>São @Billing.TrialDays dias para usar de verdade, sem cadastrar cartão. Só depois você escolhe como pagar: mensal no cartão de crédito, ou anual no cartão ou por Pix. Se não quiser continuar, não paga nada.</p></details>
+            <details><summary>O cliente precisa baixar um aplicativo?</summary><p>Não. O cardápio abre no navegador do celular, pelo link ou pelo QR code da mesa.</p></details>
+            <details><summary>Como recebo o dinheiro dos pedidos?</summary><p>Direto do cliente, do jeito que você já recebe: Pix na sua chave, dinheiro ou maquininha. O dinheiro não passa pelo Menu-D.</p></details>
+            <details><summary>Funciona para as mesas do salão?</summary><p>Sim, em todos os planos. O cliente pede pelo QR code, o pedido chega no painel e você fecha a conta da mesa. A partir do plano Salão, o garçom e a cozinha têm o próprio acesso.</p></details>
+        </div>
+        @if (support is not null)
+        {
+            <div class="landing-contact">
+                <div><strong>Ficou com dúvida?</strong><div class="text-muted">Fale com a gente no WhatsApp antes de criar a loja.</div></div>
+                <a class="btn btn-whatsapp" target="_blank" rel="noopener" href="https://wa.me/@support?text=@Uri.EscapeDataString("Olá! Quero saber mais sobre o Menu-D.")"><Icon Name="whatsapp" Size="18" /> Tirar dúvidas</a>
+            </div>
+        }
+    </section>
+
     <footer class="landing-footer d-flex justify-content-between flex-wrap gap-2">
         <span>© Menu-D</span>
         <a href="/login" class="text-decoration-none">Área do lojista</a>
@@ -76,9 +121,14 @@
 </div>
 
 @code {
-    private const string Description = "Cardápio digital para delivery, retirada e mesa. O pedido chega direto no seu painel, com som e impressão, sem comissão.";
+    private const string Description = "Cardápio digital para delivery, retirada e mesa, com carteirinha de fidelidade e mensagens prontas para o cliente voltar. Sem comissão.";
 
     private bool hasDemo;
+    private string? support;
 
-    protected override async Task OnInitializedAsync() => hasDemo = await Stores.GetMenuAsync("zabala") is not null;
+    protected override async Task OnInitializedAsync()
+    {
+        hasDemo = await Stores.GetMenuAsync("zabala") is not null;
+        support = (await BillingSvc.GetSettingsAsync()).SupportWhatsApp is { Length: > 0 } number ? number : null;
+    }
 }

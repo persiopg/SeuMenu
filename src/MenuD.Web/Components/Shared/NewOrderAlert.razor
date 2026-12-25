@@ -17,7 +17,7 @@
                 @* O navegador bloqueou o som (ninguém clicou na página desde que ela abriu): avisa aqui mesmo. *@
                 <button class="btn btn-sm btn-warning text-nowrap" @onclick="EnableSound"><Icon Name="bell" Size="14" /> Som bloqueado: ativar</button>
             }
-            <a class="btn btn-sm btn-light" href="/painel/pedidos" @onclick="Dismiss">Ver pedidos</a>
+            <a class="btn btn-sm btn-light" href="@OrdersHref" @onclick="Dismiss">Ver pedidos</a>
             <button class="order-alert-close" @onclick="Dismiss" aria-label="Fechar aviso"><Icon Name="x" Size="16" /></button>
         </div>
     }
@@ -29,6 +29,7 @@
 
 @code {
     [Parameter, EditorRequired] public Guid StoreId { get; set; }
+    [Parameter] public string OrdersHref { get; set; } = "/painel/pedidos";
 
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(15);
 

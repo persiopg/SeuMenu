@@ -13,10 +13,12 @@
             @{
                 var isAdmin = context.User.IsInRole(Roles.SuperAdmin);
                 var isOwner = context.User.IsInRole(Roles.StoreOwner);
+                var staffNav = context.User.IsInRole(Roles.Waiter) ? WaiterNav : context.User.IsInRole(Roles.Kitchen) ? KitchenNav : null;
+                var home = Roles.HomeFor(context.User);
                 var name = context.User.GetDisplayName();
             }
             <aside class="bo-sidebar">
-                <Brand Href="@(isAdmin ? "/admin" : "/painel")" />
+                <Brand Href="@home" />
                 <nav class="bo-nav">
                     @if (isAdmin)
                     {
@@ -34,12 +36,19 @@
                             <NavLink class="bo-link" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" /> @item.Label</NavLink>
                         }
                     }
+                    @if (staffNav is not null)
+                    {
+                        @foreach (var item in staffNav)
+                        {
+                            <NavLink class="bo-link" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" /> @item.Label</NavLink>
+                        }
+                    }
                 </nav>
                 <div class="bo-user">
                     <span class="bo-avatar">@Initials(name)</span>
                     <div class="flex-grow-1 min-w-0" style="min-width:0">
                         <div class="bo-user-name">@name</div>
-                        <div class="bo-user-role">@(isAdmin ? "Administrador" : "Lojista")</div>
+                        <div class="bo-user-role">@Roles.Label(isAdmin ? Roles.SuperAdmin : staffNav == WaiterNav ? Roles.Waiter : staffNav == KitchenNav ? Roles.Kitchen : Roles.StoreOwner)</div>
                     </div>
                     <form method="post" action="/logout">
                         <AntiforgeryToken />
@@ -50,7 +59,7 @@
 
             <div class="bo-main">
                 <header class="bo-topbar">
-                    <Brand Href="@(isAdmin ? "/admin" : "/painel")" />
+                    <Brand Href="@home" />
                     <form method="post" action="/logout" class="ms-auto">
                         <AntiforgeryToken />
                         <button class="bo-logout d-flex align-items-center gap-1 small fw-semibold"><Icon Name="logout" Size="16" /> Sair</button>
@@ -63,6 +72,10 @@
                         <BillingBanner StoreId="storeId" />
                         <NewOrderAlert @rendermode="InteractiveServer" StoreId="storeId" />
                     }
+                    else if (staffNav == KitchenNav && context.User.GetStoreId() is { } kitchenStoreId)
+                    {
+                        <NewOrderAlert @rendermode="InteractiveServer" StoreId="kitchenStoreId" OrdersHref="/painel/cozinha" />
+                    }
                     @Body
                 </main>
 
@@ -70,6 +83,15 @@
                 {
                     <nav class="bo-tabbar">
                         @foreach (var item in OwnerNav.Where(i => i.InTabbar))
+                        {
+                            <NavLink class="bo-tab" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" Size="20" /> @item.Short</NavLink>
+                        }
+                    </nav>
+                }
+                else if (staffNav is { Length: > 1 })
+                {
+                    <nav class="bo-tabbar">
+                        @foreach (var item in staffNav)
                         {
                             <NavLink class="bo-tab" href="@item.Href" Match="@item.Match"><Icon Name="@item.Icon" Size="20" /> @item.Short</NavLink>
                         }
@@ -113,14 +135,25 @@
         new("/painel", "Início", "Início", "home", NavLinkMatch.All),
         new("/painel/pedidos", "Pedidos", "Pedidos", "receipt"),
         new("/painel/cardapio", "Cardápio", "Cardápio", "menu-book"),
+        new("/painel/contas", "Contas das mesas", "Contas", "wallet", InTabbar: false),
+        new("/painel/cozinha", "Cozinha", "Cozinha", "clock", InTabbar: false),
         new("/painel/mesas", "Mesas e QR codes", "Mesas", "hash"),
         new("/painel/clientes", "Clientes", "Clientes", "users", InTabbar: false),
         new("/painel/fidelidade", "Fidelidade", "Selos", "gift"),
         new("/painel/cupons", "Cupons", "Cupons", "tag", InTabbar: false),
         new("/painel/relatorios", "Relatórios", "Relatórios", "chart", InTabbar: false),
+        new("/painel/equipe", "Equipe", "Equipe", "user", InTabbar: false),
         new("/painel/loja", "Configurações", "Loja", "store"),
         new("/painel/plano", "Meu plano", "Plano", "wallet", InTabbar: false), // no celular, pelo atalho do Início
     ];
+
+    private static readonly NavItem[] WaiterNav =
+    [
+        new("/painel/contas", "Contas das mesas", "Contas", "wallet"),
+        new("/painel/pedidos/novo", "Novo pedido", "Novo pedido", "plus"),
+    ];
+
+    private static readonly NavItem[] KitchenNav = [new("/painel/cozinha", "Cozinha", "Cozinha", "clock")];
 
     private static string Initials(string? name)
     {

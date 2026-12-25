@@ -78,6 +78,10 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (errors.Count > 0) return Result<Store>.Fail(errors);
 
         var store = await WithRules(db.Stores).FirstOrDefaultAsync(s => s.Id == input.Id, ct);
+        // Com cartão ativo, desativar a loja continuaria cobrando, e trocar o ciclo não muda a assinatura.
+        if (store is not null && (!input.IsActive || input.BillingCycle != store.BillingCycle)
+            && await db.StoreSubscriptions.AnyAsync(s => s.StoreId == store.Id && (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Paused), ct))
+            return Result<Store>.Fail("Esta loja paga no cartão. Cancele a assinatura em Lojistas antes de desativar a loja ou trocar entre mensal e anual.");
         if (store is null)
         {
             store = new Store { Id = input.Id };
@@ -170,6 +174,9 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (!s.AcceptsDelivery && !s.AcceptsPickup && !s.AcceptsDineIn) errors.Add("Aceite ao menos entrega, retirada ou pedidos na mesa.");
         if (s.TableCount is < 0 or > StoreLimits.MaxTables) errors.Add($"Número de mesas deve ser entre 0 e {StoreLimits.MaxTables}.");
         if (s.PaymentMethods == PaymentMethods.None) errors.Add("Selecione ao menos uma forma de pagamento.");
+
+        if (s.ShowPixKey && !string.IsNullOrWhiteSpace(s.PixKey) && PixCode.NormalizeKey(s.PixKey) is null)
+            errors.Add("Chave Pix inválida. Use CPF, CNPJ, e-mail, chave aleatória ou celular com DDD, ex.: (11) 99999-9999.");
 
         if (StoreHours.Validate(s.OpeningPeriods) is { } hoursError) errors.Add(hoursError);
         if (s.UseSchedule && s.OpeningPeriods.Count == 0) errors.Add("Para o horário automático, cadastre ao menos um horário.");

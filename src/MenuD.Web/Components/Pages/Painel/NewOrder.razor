@@ -1,5 +1,5 @@
 @page "/painel/pedidos/novo"
-@attribute [Authorize(Roles = Roles.StoreOwner)]
+@attribute [Authorize(Roles = Roles.Floor)]
 @layout BackofficeLayout
 @rendermode InteractiveServer
 @inherits StorePageBase
@@ -13,7 +13,7 @@
 
 <div class="pos" style="--brand:var(--sm-primary)">
     <PageHeader Title="Novo pedido" Subtitle="Lance pedidos do balcão, da mesa ou por telefone. Eles entram na lista de pedidos e descontam o estoque."
-                BackHref="/painel/pedidos" BackText="Pedidos" />
+                BackHref="@(IsOwner ? "/painel/pedidos" : "/painel/contas")" BackText="@(IsOwner ? "Pedidos" : "Contas das mesas")" />
 
     @if (loadError is not null)
     {
@@ -36,7 +36,8 @@
             }
             <div class="d-flex gap-2 justify-content-center mt-3 flex-wrap">
                 <button class="btn btn-primary" @onclick="Reset"><Icon Name="plus" Size="16" /> Novo pedido</button>
-                <a class="btn btn-light" href="/painel/pedidos">Ver pedidos</a>
+                @if (placed.Fulfillment == FulfillmentType.DineIn) { <a class="btn btn-light" href="/painel/contas">Ver conta da mesa</a> }
+                @if (IsOwner) { <a class="btn btn-light" href="/painel/pedidos">Ver pedidos</a> }
             </div>
         </div>
     }
@@ -327,6 +328,8 @@
 
     // Cliente reconhecido pelo telefone: histórico e "o de sempre"
     [SupplyParameterFromQuery(Name = "cliente")] private string? ClienteParam { get; set; }
+    /// <summary>Vem de "Pedido para a mesa", em Contas das mesas.</summary>
+    [SupplyParameterFromQuery(Name = "mesa")] private string? MesaParam { get; set; }
     private List<CustomerSummary>? customers;
     private List<CustomerSummary> suggestions = [];
     private CustomerHistory? history;
@@ -428,6 +431,11 @@
         store = info is null ? null : await Stores.GetMenuAsync(info.Slug);
         if (store is null) loadError = "A loja está inativa. Fale com o suporte para reativar.";
         else if (store.Categories.Count == 0) loadError = "Cadastre produtos no Cardápio para lançar pedidos.";
+        else if (!string.IsNullOrWhiteSpace(MesaParam) && Plans.Get(store.Plan).DineIn)
+        {
+            fulfillment = FulfillmentType.DineIn;
+            tableNumber = MesaParam.Trim()[..Math.Min(10, MesaParam.Trim().Length)];
+        }
         else if (!string.IsNullOrWhiteSpace(ClienteParam)) await SelectCustomer(ClienteParam);
     }
 
@@ -502,6 +510,7 @@
             Notes = notes,
             Items = ticket.Select(i => i.ToLine()).ToList(),
             LoyaltyCode = loyaltyCode,
+            PlacedBy = UserName,
             UseReward = useReward && loyaltyCard is { RewardAvailable: true },
         });
         sending = false;
