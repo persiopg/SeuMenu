@@ -5,7 +5,6 @@
 @rendermode InteractiveServer
 @inject StoreService Stores
 @inject IImageStorage Images
-@inject ImageStorageOptions StorageOptions
 @inject NavigationManager Nav
 
 <PageTitle>@(isNew ? "Nova loja" : store?.Name) - Menu-D Admin</PageTitle>
@@ -55,16 +54,7 @@ else
                             <input type="color" class="form-control form-control-color w-100" @bind="store.SecondaryColor" />
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Logo</label>
-                            <div class="d-flex align-items-center gap-3">
-                                @if (!string.IsNullOrEmpty(store.LogoPath))
-                                {
-                                    <img src="@store.LogoPath" class="logo-preview" alt="Logo" />
-                                    <button class="btn btn-sm btn-ghost-danger" @onclick="() => store.LogoPath = null">Remover</button>
-                                }
-                                <InputFile OnChange="UploadLogo" accept=".jpg,.jpeg,.png,.webp" class="form-control" />
-                            </div>
-                            @if (uploadError is not null) { <div class="text-danger small mt-1">@uploadError</div> }
+                            <LogoPicker StoreId="store.Id" @bind-Path="store.LogoPath" />
                         </div>
                         <div class="col-md-6">
                             <label class="form-label" for="plan">Plano</label>
@@ -90,19 +80,7 @@ else
                         </div>
                     </div>
 
-                    <div class="form-label mt-4">Prévia</div>
-                    <div class="brand-preview" style="--brand:@store.PrimaryColor;--brand-2:@store.SecondaryColor">
-                        <div class="brand-preview-cover"></div>
-                        <div class="brand-preview-card">
-                            @if (!string.IsNullOrEmpty(store.LogoPath)) { <img src="@store.LogoPath" alt="" /> }
-                            else { <div class="fallback">@(string.IsNullOrWhiteSpace(store.Name) ? "?" : store.Name[..1].ToUpperInvariant())</div> }
-                            <div>
-                                <strong>@(string.IsNullOrWhiteSpace(store.Name) ? "Nome da loja" : store.Name)</strong>
-                                <div class="small text-muted">@(store.Description ?? "Descrição da loja")</div>
-                            </div>
-                        </div>
-                        <button class="btn-brand" disabled>Ver sacola</button>
-                    </div>
+                    <BrandPreview Store="store" />
 
                     <div class="mt-4 d-flex gap-2">
                         <button class="btn btn-primary" @onclick="SaveAsync" disabled="@busy">Salvar</button>
@@ -140,7 +118,6 @@ else
     private bool busy;
     private bool saved;
     private IReadOnlyList<string>? errors;
-    private string? uploadError;
     private string? originalLogo;
 
     protected override async Task OnParametersSetAsync()
@@ -165,18 +142,6 @@ else
             .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
             .Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : '-');
         store.Slug = System.Text.RegularExpressions.Regex.Replace(new string(chars.ToArray()), "-+", "-").Trim('-');
-    }
-
-    private async Task UploadLogo(InputFileChangeEventArgs e)
-    {
-        uploadError = null;
-        try
-        {
-            await using var stream = e.File.OpenReadStream(StorageOptions.MaxBytes);
-            store!.LogoPath = await Images.SaveAsync(store.Id, stream, e.File.Name, ImageKind.Logo);
-        }
-        catch (IOException) { uploadError = $"Arquivo muito grande (máx. {StorageOptions.MaxSizeLabel})."; }
-        catch (InvalidOperationException ex) { uploadError = ex.Message; }
     }
 
     private async Task SaveAsync()

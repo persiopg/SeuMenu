@@ -65,6 +65,7 @@ public class WebAppTests(MenuDFactory factory) : IClassFixture<MenuDFactory>
     [Theory]
     [InlineData("/painel")]
     [InlineData("/painel/cardapio")]
+    [InlineData("/painel/aparencia")]
     [InlineData("/admin")]
     public async Task Backoffice_requires_login(string url)
     {

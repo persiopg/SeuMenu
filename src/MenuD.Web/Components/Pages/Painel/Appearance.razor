@@ -1,0 +1,79 @@
+@page "/painel/aparencia"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject StoreService Stores
+@inject IImageStorage Images
+
+<PageTitle>Aparência - Painel</PageTitle>
+
+<PageHeader Title="Aparência" Subtitle="O nome, o logo e a cor que o cliente vê no cardápio." />
+
+@if (store is not null)
+{
+    <div class="section-card" style="max-width:640px">
+        <ErrorList Errors="errors" />
+        @if (saved) { <div class="alert alert-success py-2" role="status">Salvo. O cardápio já está com a nova aparência.</div> }
+
+        <div class="row g-3">
+            <div class="col-12">
+                <label class="form-label" for="name">Nome da loja</label>
+                <input id="name" class="form-control" maxlength="120" @bind="store.Name" @bind:event="oninput" @bind:after="Edited" />
+                <div class="form-text">O link do cardápio continua o mesmo: /@store.Slug</div>
+            </div>
+            <div class="col-12">
+                <LogoPicker StoreId="StoreId" Path="@store.LogoPath" PathChanged="SetLogo" />
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="color">Cor da loja</label>
+                <input id="color" type="color" class="form-control form-control-color w-100" @bind="store.PrimaryColor" @bind:event="oninput" @bind:after="Edited" />
+                <div class="form-text">Toque para escolher. Aparece no topo, nos botões e nos destaques do cardápio.</div>
+            </div>
+        </div>
+
+        <BrandPreview Store="store" />
+
+        <div class="mt-4 d-flex gap-2">
+            <button class="btn btn-primary" @onclick="SaveAsync" disabled="@busy">Salvar</button>
+            <a class="btn btn-light" href="/@store.Slug" target="_blank">Ver cardápio</a>
+        </div>
+    </div>
+}
+
+@code {
+    private Store? store;
+    private string? savedLogo;
+    private bool busy;
+    private bool saved;
+    private IReadOnlyList<string>? errors;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        store = await Stores.GetAsync(StoreId);
+        savedLogo = store?.LogoPath;
+    }
+
+    private void Edited() => saved = false;
+
+    private void SetLogo(string? path)
+    {
+        store!.LogoPath = path;
+        saved = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        busy = true; saved = false;
+        var result = await Stores.SaveBrandAsync(StoreId, store!.Name, store.PrimaryColor, store.LogoPath);
+        busy = false;
+        errors = result.Errors;
+        if (!result.Succeeded) return;
+
+        // Só depois de salvar: se a pessoa desistir, o logo antigo continua lá.
+        if (savedLogo != store.LogoPath) Images.Delete(savedLogo);
+        savedLogo = store.LogoPath;
+        store.Name = result.Value!.Name;
+        saved = true;
+    }
+}

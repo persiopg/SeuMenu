@@ -142,7 +142,7 @@ else if (store is not null)
 
         <div class="col-lg-5">
             @* Folha para deixar no balcão: o cliente lê com a câmera do próprio celular. *@
-            <div class="loyalty-sheet" style="--brand:@store.PrimaryColor">
+            <div class="loyalty-sheet" style="@BrandColors.Css(store.PrimaryColor)">
                 <div class="loyalty-sheet-store">@store.Name</div>
                 <div class="loyalty-sheet-title">Carteirinha de fidelidade</div>
                 <div class="loyalty-sheet-rule">A cada <strong>@savedRequired pedidos</strong>, ganhe <strong>@(savedReward ?? "um prêmio")</strong></div>

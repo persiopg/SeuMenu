@@ -51,7 +51,7 @@ Passo a passo em [docs/vps.md](docs/vps.md) (Docker Compose: site + PostgreSQL +
 ## Regras importantes
 - Preços e estoque **sempre** recalculados no servidor; o navegador só manda IDs e quantidades.
 - O pedido desconta estoque na hora; cancelar no painel devolve.
-- Nome, slug, logo, cores e plano só o SuperAdmin altera.
+- O lojista muda nome, logo e cor em `/painel/aparencia`. Slug e plano só o SuperAdmin altera. Com cor clara, o texto escurece sozinho (`src/MenuD.Domain/BrandColors.cs`).
 - Planos (preços e limites) ficam em `src/MenuD.Domain/Plans.cs`. O limite de produtos conta só os visíveis; mesa e fidelidade são travadas no servidor.
 - Mensalidade: paga por Pix na conta do Menu-D e confirmada à mão em `/admin/lojistas` (botão Recebi). Com mais de 7 dias de atraso a loja para de receber pedidos; loja sem vencimento nunca é pausada. Regras em `src/MenuD.Domain/Billing.cs`, e-mails em [docs/email.md](docs/email.md).
 - Imagens enviadas são otimizadas no servidor (SkiaSharp): viram WebP, sem metadados, com no máximo 512px (logo) ou 1200px (produto). Limites em `Storage` no appsettings.

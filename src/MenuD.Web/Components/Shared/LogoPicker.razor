@@ -1,0 +1,38 @@
+@* Envia, troca e remove o logo. A loja só muda quando a página salvar. *@
+@inject IImageStorage Images
+@inject ImageStorageOptions StorageOptions
+
+<label class="form-label" for="logo">Logo</label>
+<div class="d-flex align-items-center gap-3">
+    @if (!string.IsNullOrEmpty(Path))
+    {
+        <img src="@Path" class="logo-preview" alt="Logo" />
+        <button type="button" class="btn btn-sm btn-ghost-danger" @onclick="() => PathChanged.InvokeAsync(null)">Remover</button>
+    }
+    <InputFile id="logo" OnChange="UploadAsync" accept=".jpg,.jpeg,.png,.webp" class="form-control" disabled="@uploading" />
+</div>
+@if (uploading) { <div class="form-text">Enviando...</div> }
+@if (error is not null) { <div class="text-danger small mt-1">@error</div> }
+
+@code {
+    [Parameter, EditorRequired] public Guid StoreId { get; set; }
+    [Parameter] public string? Path { get; set; }
+    [Parameter] public EventCallback<string?> PathChanged { get; set; }
+
+    private bool uploading;
+    private string? error;
+
+    private async Task UploadAsync(InputFileChangeEventArgs e)
+    {
+        error = null;
+        uploading = true;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(StorageOptions.MaxBytes);
+            await PathChanged.InvokeAsync(await Images.SaveAsync(StoreId, stream, e.File.Name, ImageKind.Logo));
+        }
+        catch (IOException) { error = $"Arquivo muito grande (máx. {StorageOptions.MaxSizeLabel})."; }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        finally { uploading = false; }
+    }
+}

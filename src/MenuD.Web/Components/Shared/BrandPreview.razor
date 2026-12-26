@@ -1,0 +1,18 @@
+@* Prévia do topo do cardápio com o nome, o logo e a cor da loja. *@
+<div class="form-label mt-4">Prévia</div>
+<div class="brand-preview" style="@BrandColors.Css(Store.PrimaryColor)">
+    <div class="brand-preview-cover"></div>
+    <div class="brand-preview-card">
+        @if (!string.IsNullOrEmpty(Store.LogoPath)) { <img src="@Store.LogoPath" alt="" /> }
+        else { <div class="fallback">@(string.IsNullOrWhiteSpace(Store.Name) ? "?" : Store.Name.Trim()[..1].ToUpperInvariant())</div> }
+        <div style="min-width:0">
+            <strong class="text-break">@(string.IsNullOrWhiteSpace(Store.Name) ? "Nome da loja" : Store.Name)</strong>
+            <div class="small text-muted">@(Store.Description ?? "Descrição da loja")</div>
+        </div>
+    </div>
+    <button type="button" class="btn-brand" disabled>Ver sacola</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Store Store { get; set; } = null!;
+}

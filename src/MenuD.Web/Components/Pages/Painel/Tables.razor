@@ -74,7 +74,7 @@ else if (store is not null)
             {
                 var url = $"{SalonUrl}/{n}";
                 <div class="qr-card">
-                    <div class="qr-store" style="color:@store.PrimaryColor">@store.Name</div>
+                    <div class="qr-store" style="color:@BrandColors.Ink(store.PrimaryColor)">@store.Name</div>
                     <div class="qr-table">Mesa @n</div>
                     <div class="qr-code">@((MarkupString)Qr(url))</div>
                     <div class="qr-hint">Aponte a câmera do celular para ver o cardápio e fazer seu pedido</div>

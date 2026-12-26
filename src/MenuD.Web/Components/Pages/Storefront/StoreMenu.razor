@@ -21,7 +21,7 @@
     <meta name="description" content="@(store.Description ?? $"Cardápio de {store.Name}")" />
 </HeadContent>
 
-<div class="menu-page @(dineIn ? "dine-in" : "")" style="--brand:@store.PrimaryColor;--brand-2:@store.SecondaryColor">
+<div class="menu-page @(dineIn ? "dine-in" : "")" style="@BrandColors.Css(store.PrimaryColor)">
     <header>
         <div class="sf-cover"></div>
         <div class="menu-container">

@@ -69,7 +69,7 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         var errors = ValidateCommon(input);
         if (Slugs.Validate(input.Slug) is { } slugError) errors.Add(slugError);
         if (string.IsNullOrWhiteSpace(input.Name)) errors.Add("Informe o nome da loja.");
-        if (!IsHexColor(input.PrimaryColor) || !IsHexColor(input.SecondaryColor)) errors.Add("Cores devem estar no formato #RRGGBB.");
+        if (!BrandColors.IsValid(input.PrimaryColor) || !BrandColors.IsValid(input.SecondaryColor)) errors.Add("Cores devem estar no formato #RRGGBB.");
         if (!Enum.IsDefined(input.Plan) || !Enum.IsDefined(input.BillingCycle)) errors.Add("Selecione um plano válido.");
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -98,7 +98,7 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         return Result<Store>.Ok(store);
     }
 
-    /// <summary>Lojista: altera só dados operacionais (não mexe em nome, slug, logo, cores, plano).</summary>
+    /// <summary>Lojista: altera só dados operacionais (nome, logo e cor ficam em <see cref="SaveBrandAsync"/>; slug e plano, só o SuperAdmin).</summary>
     public async Task<Result<Store>> SaveSettingsAsync(Guid storeId, Store input, CancellationToken ct = default)
     {
         var errors = ValidateCommon(input);
@@ -109,6 +109,31 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (store is null) return Result<Store>.Fail("Loja não encontrada.");
 
         CopyOperational(db, input, store);
+        await db.SaveChangesAsync(ct);
+        return Result<Store>.Ok(store);
+    }
+
+    /// <summary>Lojista: altera nome, logo e cor da própria loja. O slug não muda, para não quebrar links e QR codes.</summary>
+    public async Task<Result<Store>> SaveBrandAsync(Guid storeId, string? name, string? color, string? logoPath, CancellationToken ct = default)
+    {
+        var errors = new List<string>();
+        var cleanName = string.Join(' ', (name ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (cleanName.Length is < 2 or > 120) errors.Add("Informe o nome da loja (de 2 a 120 letras).");
+        if (!BrandColors.IsValid(color)) errors.Add("Escolha uma cor válida.");
+        if (errors.Count > 0) return Result<Store>.Fail(errors);
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
+        if (store is null) return Result<Store>.Fail("Loja não encontrada.");
+
+        var logo = string.IsNullOrEmpty(logoPath) ? null : logoPath;
+        // Logo novo precisa ter sido enviado por esta loja (as imagens ficam em /uploads/{id da loja}/).
+        if (logo is not null && logo != store.LogoPath && !logo.Contains($"/{storeId:N}/"))
+            return Result<Store>.Fail("Envie o logo de novo.");
+
+        store.Name = cleanName;
+        store.PrimaryColor = color!;
+        store.LogoPath = logo;
         await db.SaveChangesAsync(ct);
         return Result<Store>.Ok(store);
     }
@@ -180,7 +205,4 @@ public class StoreService(IDbContextFactory<AppDbContext> dbFactory, TimeProvide
         if (s.DeliveryZones.Any(z => z.Fee < 0)) errors.Add("A taxa do bairro não pode ser negativa.");
         return errors;
     }
-
-    private static bool IsHexColor(string? c) =>
-        c is { Length: 7 } && c[0] == '#' && c[1..].All(Uri.IsHexDigit);
 }
