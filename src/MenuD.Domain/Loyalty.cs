@@ -13,8 +13,25 @@ public class Customer : Entity
     /// <summary>Código de 6 dígitos que o cliente fala no balcão.</summary>
     public string Code { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>Telefone para os pedidos (o próprio cliente cadastra, ou vem do primeiro pedido). Null = não informado.</summary>
+    public string? Phone { get; set; }
 
     public string FirstName => Loyalty.FirstName(Name);
+}
+
+/// <summary>
+/// Endereço salvo na conta do cliente ("Casa", "Trabalho"), para escolher com um toque na finalização.
+/// É do cliente: as lojas só recebem o endereço que vai num pedido. Apagado junto com a conta.
+/// </summary>
+public class CustomerAddress : Entity
+{
+    public const int MaxPerCustomer = 5;
+    public const int LabelMaxLength = 30;
+
+    public Guid CustomerId { get; set; }
+    public string Label { get; set; } = "";
+    public DeliveryAddress Address { get; set; } = new();
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>Um selo ganho num pedido concluído. Resgatar o prêmio consome os selos mais antigos.</summary>

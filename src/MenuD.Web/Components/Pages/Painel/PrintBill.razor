@@ -1,0 +1,59 @@
+@page "/painel/contas/imprimir"
+@attribute [Authorize(Roles = Roles.Floor)]
+@inherits StorePageBase
+@inject OrderService OrderSvc
+@inject StoreService Stores
+@inject NavigationManager Nav
+
+<PageTitle>Conta da mesa @bill?.Table - Imprimir</PageTitle>
+
+@if (bill is not null && store is not null)
+{
+    var service = Servico == 1 ? TableBills.Service(bill.Total) : 0m;
+    <div class="ticket" data-autoprint>
+        <div class="ticket-store">@store.Name</div>
+        <div class="ticket-title">MESA @bill.Table</div>
+        <div class="ticket-center">@Billing.BrazilTime(DateTimeOffset.UtcNow).ToString("dd/MM/yyyy HH:mm")</div>
+        @foreach (var o in bill.Orders)
+        {
+            <hr />
+            <div class="ticket-line"><strong>#@o.Number</strong> @o.CustomerName</div>
+            @foreach (var i in o.Items)
+            {
+                <div class="ticket-item">
+                    <div class="ticket-row"><span>@i.Quantity× @i.Title</span><span>@Formatting.Money(i.LineTotal)</span></div>
+                    @foreach (var a in i.Addons) { <div class="ticket-sub">+ @a.Quantity× @a.Name</div> }
+                </div>
+            }
+            @if (o.Discount > 0) { <div class="ticket-row"><span>Desconto</span><span>-@Formatting.Money(o.Discount)</span></div> }
+        }
+        <hr />
+        @if (service > 0)
+        {
+            <div class="ticket-row"><span>Consumo</span><span>@Formatting.Money(bill.Total)</span></div>
+            <div class="ticket-row"><span>Serviço 10% (opcional)</span><span>@Formatting.Money(service)</span></div>
+        }
+        <div class="ticket-row ticket-total"><span>TOTAL</span><span>@Formatting.Money(bill.Total + service)</span></div>
+        <div class="ticket-foot">Conferência da conta. Não é documento fiscal.</div>
+    </div>
+    <div class="ticket-actions">
+        <button type="button" class="btn btn-primary" onclick="window.print()">Imprimir</button>
+        <button type="button" class="btn btn-light" onclick="window.close()">Fechar</button>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? Mesa { get; set; }
+    [SupplyParameterFromQuery] public int? Servico { get; set; }
+
+    private TableBill? bill;
+    private Store? store;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        var key = TableBills.Key(Mesa);
+        bill = (await OrderSvc.ListOpenBillsAsync(StoreId)).FirstOrDefault(b => TableBills.Key(b.Table) == key);
+        if (bill is null) { Nav.NotFound(); return; }
+        store = await Stores.GetAsync(StoreId);
+    }
+}

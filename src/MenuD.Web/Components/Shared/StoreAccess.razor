@@ -23,7 +23,7 @@
         {
             <div class="d-flex align-items-center gap-1">
                 <div class="me-auto" style="min-width:0">
-                    <div class="fw-semibold">@u.FullName @if (u.IsLocked) { <span class="badge badge-soft-danger">Bloqueado</span> }</div>
+                    <div class="fw-semibold">@u.FullName @if (u.Role != Roles.StoreOwner) { <span class="badge badge-soft">@Roles.Label(u.Role)</span> } @if (u.IsLocked) { <span class="badge badge-soft-danger">Bloqueado</span> }</div>
                     <div class="small text-muted text-break">@u.Email</div>
                 </div>
                 <button class="btn btn-sm btn-icon btn-light" title="Editar nome e e-mail" aria-label="Editar nome e e-mail" @onclick="() => StartEdit(u)"><Icon Name="edit" Size="14" /></button>

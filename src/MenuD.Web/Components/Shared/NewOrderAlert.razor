@@ -12,7 +12,12 @@
                 <strong>@(newCount == 1 ? $"Novo pedido #{lastNumber}!" : $"{newCount} pedidos novos!")</strong>
                 <div class="small">Chegou pelo cardápio. @(waiting > 0 ? $"{waiting} aguardando confirmação." : "")</div>
             </div>
-            <a class="btn btn-sm btn-light" href="/painel/pedidos" @onclick="Dismiss">Ver pedidos</a>
+            @if (askSound)
+            {
+                @* O navegador bloqueou o som (ninguém clicou na página desde que ela abriu): avisa aqui mesmo. *@
+                <button class="btn btn-sm btn-warning text-nowrap" @onclick="EnableSound"><Icon Name="bell" Size="14" /> Som bloqueado: ativar</button>
+            }
+            <a class="btn btn-sm btn-light" href="@OrdersHref" @onclick="Dismiss">Ver pedidos</a>
             <button class="order-alert-close" @onclick="Dismiss" aria-label="Fechar aviso"><Icon Name="x" Size="16" /></button>
         </div>
     }
@@ -24,6 +29,7 @@
 
 @code {
     [Parameter, EditorRequired] public Guid StoreId { get; set; }
+    [Parameter] public string OrdersHref { get; set; } = "/painel/pedidos";
 
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(15);
 
@@ -56,6 +62,7 @@
         if (lastSeen < 0) lastSeen = state.LastOnlineNumber;
         if (state.LastOnlineNumber > lastSeen)
         {
+            await PrintAsync(lastSeen);
             newCount += state.LastOnlineNumber - lastSeen;
             lastNumber = state.LastOnlineNumber;
             lastSeen = state.LastOnlineNumber;
@@ -70,6 +77,17 @@
             var played = await JS.TryInvokeAsync<bool>("menuD.orderAlert", text, newCount);
             if (!played) askSound = true;
         }
+    }
+
+    /// <summary>Se este computador imprime sozinho, manda os pedidos novos para a impressora (o script evita repetir).</summary>
+    private async Task PrintAsync(int after)
+    {
+        if (!await JS.TryInvokeAsync<bool>("menuD.autoPrintOn")) return;
+        List<OrderRef> fresh;
+        try { fresh = await Orders.ListOnlineAfterAsync(StoreId, after); }
+        catch (Exception) { return; }
+        var list = fresh.Select(o => new { number = o.Number, url = $"/painel/pedidos/{o.Id}/imprimir" }).ToList();
+        await JS.TryInvokeVoidAsync("menuD.autoPrint", StoreId.ToString("N"), list);
     }
 
     private async Task EnableSound()

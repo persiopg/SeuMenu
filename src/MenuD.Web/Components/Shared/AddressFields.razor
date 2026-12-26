@@ -19,7 +19,7 @@
                 <span class="text-danger">CEP não encontrado. Confira ou digite o endereço.</span>
                 break;
             case CepStatus.Unavailable:
-                <span class="text-muted">Busca de CEP fora do ar. Digite o endereço.</span>
+                <span class="text-muted">Busca de CEP não respondeu. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" @onclick="OnCepChanged">Tentar de novo</button> ou digite o endereço.</span>
                 break;
             default:
                 <a href="https://buscacepinter.correios.com.br/" target="_blank" rel="noopener" class="small text-muted">Não sei o CEP</a>
@@ -114,6 +114,8 @@
 
         status = result.Status;
         city = result.CityLabel;
+        // Fora do ar: esquece que já buscou, para "Tentar de novo" (ou redigitar o CEP) buscar outra vez.
+        if (result.Status == CepStatus.Unavailable) lastLookup = null;
         if (result.Status != CepStatus.Found) return;
 
         // CEP de cidade pequena pode vir sem rua/bairro: só preenche o que veio.

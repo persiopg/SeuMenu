@@ -84,6 +84,11 @@ public class Store : Entity
     public PaymentMethods PaymentMethods { get; set; } =
         PaymentMethods.Pix | PaymentMethods.Cash | PaymentMethods.CreditCard | PaymentMethods.DebitCard;
     public string? PixKey { get; set; }
+    /// <summary>
+    /// Mostra a chave Pix na finalização, para o cliente pagar antes. Desligado por padrão: quase sempre o Pix
+    /// é cobrado na maquininha, e a chave na tela leva o cliente a pagar adiantado sem a loja esperar.
+    /// </summary>
+    public bool ShowPixKey { get; set; }
 
     // Carteirinha de fidelidade — o lojista define as regras
     public bool LoyaltyEnabled { get; set; }

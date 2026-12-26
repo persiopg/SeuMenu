@@ -1,0 +1,108 @@
+@page "/painel/equipe"
+@attribute [Authorize(Roles = Roles.StoreOwner)]
+@layout BackofficeLayout
+@rendermode InteractiveServer
+@inherits StorePageBase
+@inject UserAdminService UserAdmin
+@inject StoreService Stores
+
+<PageTitle>Equipe - Painel</PageTitle>
+
+<PageHeader Title="Equipe" Subtitle="Cada pessoa entra com o próprio login e vê só o que precisa." />
+
+@if (plan is { MaxStaff: 0 })
+{
+    <PlanLocked Title="Acessos para a equipe não estão no seu plano" Needed="Plans.CheapestWith(p => p.MaxStaff != 0)" />
+}
+else if (plan is not null)
+{
+    <ErrorList Errors="errors" />
+    @if (message is not null) { <div class="alert alert-success py-2" role="status">@message</div> }
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="section-card">
+                <h2 class="card-title-sm mb-1">Acessos</h2>
+                <p class="card-hint">@plan.StaffText</p>
+                @if (staff.Count == 0) { <p class="text-muted mb-0">Ninguém cadastrado ainda.</p> }
+                @foreach (var u in staff)
+                {
+                    <div class="border rounded p-3 mb-2" @key="u.Id">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="me-auto" style="min-width:0">
+                                <strong>@u.FullName</strong> <span class="badge badge-soft">@Roles.Label(u.Role)</span>
+                                @if (u.IsLocked) { <span class="badge badge-soft-danger">Bloqueado</span> }
+                                <div class="small text-muted text-break">@u.Email</div>
+                            </div>
+                            <button class="btn btn-sm btn-light" disabled="@busy" @onclick="() => ToggleBlock(u)">@(u.IsLocked ? "Desbloquear" : "Bloquear")</button>
+                        </div>
+                        <div class="input-group input-group-sm mt-2">
+                            <input class="form-control" type="text" placeholder="Nova senha" aria-label="Nova senha de @u.FullName" autocomplete="off" @bind="passwords[u.Id]" />
+                            <button class="btn btn-light" disabled="@busy" @onclick="() => ResetPassword(u)">Trocar senha</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="section-card vstack gap-2">
+                <h2 class="card-title-sm mb-0">Novo acesso</h2>
+                <select class="form-select" aria-label="Função" @bind="role">
+                    @foreach (var r in Roles.Staff) { <option value="@r">@Roles.Label(r)</option> }
+                </select>
+                <div class="form-text mt-0">@(role == Roles.Waiter ? "Lança pedidos, vê as contas das mesas e recebe o pagamento." : "Vê só o que preparar. Não vê preços, telefone nem endereço.")</div>
+                <input class="form-control" placeholder="Nome" aria-label="Nome" maxlength="120" @bind="name" />
+                <input class="form-control" placeholder="E-mail (é o login)" aria-label="E-mail" type="email" @bind="email" />
+                <input class="form-control" placeholder="Senha inicial" aria-label="Senha inicial" type="text" autocomplete="off" @bind="password" />
+                <div class="form-text mt-0">Mínimo de 8, com maiúscula, minúscula e número.</div>
+                <button class="btn btn-primary" disabled="@busy" @onclick="Create">Criar acesso</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private PlanInfo? plan;
+    private List<StoreUser> staff = [];
+    private readonly Dictionary<string, string> passwords = [];
+    private string role = Roles.Waiter;
+    private string? name;
+    private string? email;
+    private string? password;
+    private bool busy;
+    private string? message;
+    private IReadOnlyList<string>? errors;
+
+    protected override async Task OnStoreInitializedAsync()
+    {
+        await Load();
+        if (await Stores.GetAsync(StoreId) is { } store) plan = Plans.Get(store.Plan);
+    }
+
+    private async Task Load()
+    {
+        var list = await UserAdmin.ListStaffAsync(StoreId);
+        foreach (var u in list) passwords.TryAdd(u.Id, "");
+        staff = list;
+    }
+
+    private async Task Run<T>(Func<Task<Result<T>>> action, string success, Action? after = null)
+    {
+        if (busy) return;
+        busy = true;
+        message = null;
+        var result = await action();
+        errors = result.Errors;
+        if (result.Succeeded) { message = success; after?.Invoke(); }
+        await Load();
+        busy = false;
+    }
+
+    private Task Create() => Run(() => UserAdmin.CreateStaffAsync(StoreId, name ?? "", email ?? "", password ?? "", role),
+        $"Acesso criado. A pessoa entra em /login com {email}.", () => name = email = password = null);
+
+    private Task ToggleBlock(StoreUser u) => Run(() => UserAdmin.SetStaffBlockedAsync(StoreId, u.Id, !u.IsLocked),
+        u.IsLocked ? $"{u.FullName} pode entrar de novo." : $"Acesso de {u.FullName} bloqueado.");
+
+    private Task ResetPassword(StoreUser u) => Run(() => UserAdmin.ResetStaffPasswordAsync(StoreId, u.Id, passwords[u.Id]),
+        $"Senha de {u.FullName} trocada.", () => passwords[u.Id] = "");
+}

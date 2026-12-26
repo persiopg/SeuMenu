@@ -17,6 +17,19 @@ public static class Formatting
         _ => digits ?? "",
     };
 
+    /// <summary>
+    /// Telefone como foi digitado → "(16) 99366-7884" (aceita com +55, espaços, traços). Fora do padrão
+    /// brasileiro (ex.: número de outro país), devolve como veio, só sem espaços nas pontas.
+    /// </summary>
+    public static string PhoneDisplay(string? text)
+    {
+        var trimmed = (text ?? "").Trim();
+        if (trimmed.StartsWith('+') && !OnlyDigits(trimmed).StartsWith("55")) return trimmed; // número de outro país
+        var digits = OnlyDigits(text);
+        if (digits.Length is 12 or 13 && digits.StartsWith("55")) digits = digits[2..];
+        return digits.Length is 10 or 11 ? Phone(digits) : (text ?? "").Trim();
+    }
+
     /// <summary>Valor para campo de digitação, sem o "R$": 1234.5 → "1.234,50".</summary>
     public static string MoneyInput(decimal value) => value.ToString("N2", PtBr);
 

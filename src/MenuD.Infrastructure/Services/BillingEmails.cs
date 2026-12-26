@@ -8,7 +8,7 @@ public record EmailContent(string Subject, string Text, string Html);
 /// <summary>Textos dos e-mails de cobrança.</summary>
 public static class BillingEmails
 {
-    public static EmailContent Notice(Store store, BillingStatus status, string? pix, string siteUrl)
+    public static EmailContent Notice(Store store, BillingStatus status, string? pix, string siteUrl, StoreSubscription? card = null)
     {
         var due = store.NextDueDate ?? throw new InvalidOperationException("Loja sem vencimento.");
         var amount = Formatting.Money(Billing.AmountDue(store));
@@ -19,13 +19,17 @@ public static class BillingEmails
                 $"A mensalidade de {amount} venceu em {dueText} e a loja parou de receber pedidos. O cardápio continua visível. Assim que o pagamento for confirmado, os pedidos voltam."),
             BillingStatus.Overdue => ($"{store.Name}: mensalidade vencida em {dueText}",
                 $"A mensalidade de {amount} venceu em {dueText}. Sem o pagamento, a loja para de receber pedidos em {Billing.DateText(Billing.SuspendsOn(due))}."),
+            BillingStatus.DueSoon when card is { Status: SubscriptionStatus.Active } => ($"{store.Name}: cobrança no cartão em {dueText}",
+                $"A mensalidade de {amount} será cobrada no seu cartão em {dueText}. Você não precisa fazer nada."),
             BillingStatus.DueSoon => ($"{store.Name}: sua mensalidade vence em {dueText}",
                 $"A mensalidade de {amount} vence em {dueText}."),
             _ => ($"{store.Name}: próxima mensalidade em {dueText}",
                 $"Está tudo em dia. A próxima mensalidade, de {amount}, vence em {dueText}."),
         };
         return Compose(subject, intro, $"Plano {Plans.Get(store.Plan).Name}", pix, "Ver pagamento", siteUrl + "/painel/plano",
-            "Se você já pagou, desconsidere: a confirmação é feita por nós e pode levar algumas horas.");
+            card is { ChargeDeclined: true } or { Status: SubscriptionStatus.Paused } ? "O seu cartão foi recusado. Em Meu plano você pode cadastrar outro."
+            : pix is not null ? "Se você já pagou, desconsidere: a confirmação do Pix é feita por nós e pode levar algumas horas."
+            : null);
     }
 
     public static EmailContent Received(Store store, StorePayment payment, string siteUrl) => Compose(

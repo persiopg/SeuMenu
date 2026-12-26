@@ -3,6 +3,7 @@
 @layout BackofficeLayout
 @rendermode InteractiveServer
 @inject BillingService BillingSvc
+@inject SubscriptionService Cards
 
 <PageTitle>Cobrança e suporte - Menu-D Admin</PageTitle>
 
@@ -40,6 +41,15 @@
         </div>
 
         <div class="col-lg-5">
+            <div class="section-card">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <h2 class="card-title-sm mb-0">Cartão de crédito</h2>
+                    <span class="badge @(Cards.Enabled ? "badge-soft-success" : "badge-soft-muted")">@(Cards.Enabled ? "Configurado" : "Não configurado")</span>
+                </div>
+                <p class="small text-muted mb-0">@(Cards.Enabled
+                    ? "O lojista assina no Mercado Pago e o pagamento é confirmado sozinho. O Pix aparece só para o plano anual."
+                    : "Sem o cartão, os lojistas pagam tudo por Pix. O passo a passo está em docs/mercado-pago.md.")</p>
+            </div>
             <div class="section-card">
                 <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                     <h2 class="card-title-sm mb-0">E-mail</h2>

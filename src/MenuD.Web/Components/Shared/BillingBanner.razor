@@ -18,6 +18,7 @@
 
     private string? Text(DateOnly due) => account!.Status switch
     {
+        BillingStatus.DueSoon when account.Card is { Status: SubscriptionStatus.Active, ChargeDeclined: false } => null, // o cartão cobra sozinho
         BillingStatus.DueSoon when due == BillingSvc.Today => "Sua mensalidade vence hoje.",
         BillingStatus.DueSoon => $"Sua mensalidade vence em {Billing.DateText(due)}.",
         BillingStatus.Overdue => $"Mensalidade vencida em {Billing.DateText(due)}. Sem o pagamento, os pedidos param em {Billing.DateText(Billing.SuspendsOn(due))}.",

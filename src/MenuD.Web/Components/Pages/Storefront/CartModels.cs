@@ -12,6 +12,8 @@ public class CartItem
     public Dictionary<Guid, int> Addons { get; init; } = [];
     public HashSet<Guid> RemovedIngredientIds { get; init; } = [];
     public string? Notes { get; set; }
+    /// <summary>Veio do "Peça também" da sacola.</summary>
+    public bool FromSuggestion { get; init; }
     /// <summary>Tamanho escolhido (obrigatório se o produto tem tamanhos).</summary>
     public ProductSize? Size { get; set; }
     /// <summary>Meio a meio: o segundo sabor.</summary>
@@ -61,6 +63,7 @@ public class CartItem
         RemovedIngredientIds = [.. RemovedIngredientIds],
         Size = Size,
         SecondFlavor = SecondFlavor,
+        FromSuggestion = FromSuggestion,
     };
 
     public CartLine ToLine() => new()
@@ -68,6 +71,7 @@ public class CartItem
         ProductId = Product.Id,
         SizeId = Size?.Id,
         SecondFlavorId = SecondFlavor?.Id,
+        FromSuggestion = FromSuggestion,
         Quantity = Quantity,
         Notes = Notes,
         RemovedIngredientIds = RemovedIngredientIds.ToList(),
@@ -98,6 +102,7 @@ public class CartItem
             Product = product,
             Size = size,
             SecondFlavor = second,
+            FromSuggestion = line.FromSuggestion,
             Quantity = Math.Clamp(line.Quantity, 1, OrderService.MaxQuantityPerLine),
             Notes = line.Notes,
             Addons = line.Addons

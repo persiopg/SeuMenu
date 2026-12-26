@@ -1,0 +1,192 @@
+@page "/perfil/dados"
+@rendermode InteractiveServer
+@inject LoyaltyService Loyalty
+
+@* "Meus dados" do cliente da carteirinha: nome, telefone e endereços salvos, usados para já preencher os pedidos. *@
+<PageTitle>Meus dados - Menu-D</PageTitle>
+
+<div class="wallet-page">
+    <header class="wallet-top">
+        <Brand />
+        <a class="btn btn-sm btn-light ms-auto" href="/perfil"><Icon Name="chevron-left" Size="15" /> Meu perfil</a>
+    </header>
+
+    <main class="wallet-container">
+        @if (!ready)
+        {
+            <p class="text-muted">Carregando...</p>
+        }
+        else if (customerId is null || profile is null)
+        {
+            <div class="section-card empty-state">
+                <div class="icon-wrap"><Icon Name="gift" Size="26" /></div>
+                <strong>Entre no seu perfil</strong>
+                Para ver e editar seus dados, entre primeiro.
+                <a class="btn btn-primary mt-3" href="/perfil">Entrar no meu perfil</a>
+            </div>
+        }
+        else
+        {
+            <h1 class="wallet-hello">Meus dados</h1>
+            <p class="text-muted">Usamos estes dados para já preencher seus pedidos. Só você vê: a loja recebe apenas o que vai em cada pedido.</p>
+
+            <section class="section-card mb-3">
+                <h2 class="profile-title">Contato</h2>
+                <ErrorList Errors="contactErrors" />
+                @if (contactSaved) { <div class="alert alert-success py-2">Dados salvos.</div> }
+                <label class="field-label" for="p-name">Nome</label>
+                <input id="p-name" class="form-control mb-2" @bind="name" maxlength="120" autocomplete="name" />
+                <label class="field-label" for="p-phone">Telefone / WhatsApp</label>
+                <input id="p-phone" class="form-control mb-3" @bind="phone" data-phone inputmode="tel" autocomplete="tel" maxlength="30" placeholder="(11) 99999-9999" />
+                <button class="btn btn-primary" disabled="@saving" @onclick="SaveContact">Salvar</button>
+            </section>
+
+            <section class="section-card mb-3">
+                <h2 class="profile-title">Endereços de entrega</h2>
+                @if (profile.Addresses.Count == 0 && editing is null)
+                {
+                    <p class="text-muted small mb-2">Nenhum endereço salvo. O endereço do seu primeiro pedido com entrega entra aqui sozinho, ou cadastre agora.</p>
+                }
+                @foreach (var a in profile.Addresses)
+                {
+                    @if (editing?.Id == a.Id)
+                    {
+                        @AddressForm
+                    }
+                    else
+                    {
+                        <div class="profile-address">
+                            <Icon Name="@(a.Label.Equals("Trabalho", StringComparison.OrdinalIgnoreCase) ? "store" : "home")" Size="18" />
+                            <div class="flex-grow-1" style="min-width:0">
+                                <div class="fw-semibold">@a.Label</div>
+                                <div class="small text-muted">@a.Address</div>
+                            </div>
+                            <button class="btn btn-sm btn-light" disabled="@(editing is not null)" @onclick="() => Edit(a)">Editar</button>
+                            <button class="btn btn-sm btn-ghost-danger" disabled="@(editing is not null)" @onclick="() => Delete(a)" aria-label="Apagar @a.Label"><Icon Name="trash" Size="15" /></button>
+                        </div>
+                    }
+                }
+                @if (editing is { Id: null })
+                {
+                    @AddressForm
+                }
+                else if (editing is null && profile.Addresses.Count < CustomerAddress.MaxPerCustomer)
+                {
+                    <button class="btn btn-link link-brand px-0 fw-semibold text-decoration-none" @onclick="Add"><Icon Name="plus" Size="16" /> Adicionar endereço</button>
+                }
+            </section>
+
+            <section class="wallet-account">
+                <a href="/privacidade">Política de Privacidade</a>
+                <span class="small text-muted">Para apagar tudo (conta, selos, telefone e endereços), use <a href="/perfil#excluir">Excluir minha conta</a> no seu perfil.</span>
+            </section>
+        }
+    </main>
+</div>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+
+    private Guid? customerId;
+    private CustomerProfile? profile;
+    private bool ready;
+    private bool saving;
+
+    private string? name;
+    private string? phone;
+    private IReadOnlyList<string>? contactErrors;
+    private bool contactSaved;
+
+    private AddressDraft? editing;
+    private IReadOnlyList<string>? addressErrors;
+
+    private sealed class AddressDraft
+    {
+        public Guid? Id { get; init; }
+        public string? Label { get; set; }
+        public DeliveryAddress Address { get; init; } = new();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is not null) customerId = (await AuthState).User.GetCustomerId();
+        await Reload();
+        ready = true;
+    }
+
+    private async Task Reload()
+    {
+        profile = customerId is { } id ? await Loyalty.GetProfileAsync(id) : null;
+        name = profile?.Name;
+        phone = profile?.Phone;
+    }
+
+    private async Task SaveContact()
+    {
+        saving = true;
+        contactSaved = false;
+        var result = await Loyalty.SaveContactAsync(customerId!.Value, name, phone);
+        contactErrors = result.Errors;
+        contactSaved = result.Succeeded;
+        saving = false;
+    }
+
+    private void Add()
+    {
+        addressErrors = null;
+        editing = new AddressDraft { Label = profile!.Addresses.Count == 0 ? "Casa" : null };
+    }
+
+    private void Edit(CustomerAddress a)
+    {
+        addressErrors = null;
+        editing = new AddressDraft
+        {
+            Id = a.Id,
+            Label = a.Label,
+            Address = new DeliveryAddress
+            {
+                Street = a.Address.Street, Number = a.Address.Number, Complement = a.Address.Complement,
+                Neighborhood = a.Address.Neighborhood, Reference = a.Address.Reference, ZipCode = a.Address.ZipCode,
+            },
+        };
+    }
+
+    private async Task SaveAddress()
+    {
+        saving = true;
+        var result = await Loyalty.SaveAddressAsync(customerId!.Value, editing!.Id, editing.Label, editing.Address);
+        saving = false;
+        addressErrors = result.Errors;
+        if (!result.Succeeded) return;
+        editing = null;
+        var (keepName, keepPhone) = (name, phone); // não perde o que está sendo digitado no contato
+        await Reload();
+        (name, phone) = (keepName, keepPhone);
+    }
+
+    private async Task Delete(CustomerAddress a)
+    {
+        await Loyalty.DeleteAddressAsync(customerId!.Value, a.Id);
+        var (keepName, keepPhone) = (name, phone);
+        await Reload();
+        (name, phone) = (keepName, keepPhone);
+    }
+
+    private RenderFragment AddressForm => @<div class="profile-address-form">
+        <ErrorList Errors="addressErrors" />
+        <label class="field-label">Nome do endereço</label>
+        <div class="d-flex gap-2 mb-2 flex-wrap">
+            <input class="form-control" style="max-width:220px" @bind="editing!.Label" maxlength="@CustomerAddress.LabelMaxLength" placeholder="Ex.: Casa" />
+            @foreach (var s in new[] { "Casa", "Trabalho" })
+            {
+                <button type="button" class="btn btn-sm btn-light" @onclick="() => editing!.Label = s">@s</button>
+            }
+        </div>
+        <AddressFields Address="editing!.Address" ShowReference="true" Changed="StateHasChanged" />
+        <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-primary" disabled="@saving" @onclick="SaveAddress">Salvar endereço</button>
+            <button class="btn btn-light" @onclick="() => editing = null">Cancelar</button>
+        </div>
+    </div>;
+}

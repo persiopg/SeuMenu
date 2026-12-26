@@ -334,6 +334,20 @@ public class FeatureTests
         Assert.Equal(1, state.Waiting);
     }
 
+    [Fact]
+    public async Task Online_orders_after_a_number_come_oldest_first_without_counter_orders()
+    {
+        var first = (await orders.PlaceOrderAsync("pizza", Request(Refri()))).Value!.Order;
+        await orders.PlaceCounterOrderAsync(store.Id, Request(Refri()));
+        var second = (await orders.PlaceOrderAsync("pizza", Request(Refri()))).Value!.Order;
+        var third = (await orders.PlaceOrderAsync("pizza", Request(Refri()))).Value!.Order;
+
+        var fresh = await orders.ListOnlineAfterAsync(store.Id, first.Number);
+
+        Assert.Equal([second.Id, third.Id], fresh.Select(o => o.Id));
+        Assert.Empty(await orders.ListOnlineAfterAsync(store.Id, third.Number));
+    }
+
     // ---------- Relatórios ----------
 
     [Fact]
@@ -353,6 +367,26 @@ public class FeatureTests
         Assert.Equal(1, report.OrdersByHour[20]);
         Assert.Equal(1, report.OrdersByWeekday[0]); // segunda
         Assert.Equal(new ProductSales("Refri", 2, 16m), report.TopProducts.Single());
+    }
+
+    [Fact]
+    public void Report_compares_tables_by_number_of_orders()
+    {
+        var day = new DateTimeOffset(2026, 12, 21, 23, 0, 0, TimeSpan.Zero);
+        Order AtTable(string? table, decimal total, OrderStatus status = OrderStatus.Completed, FulfillmentType type = FulfillmentType.DineIn) =>
+            new() { Fulfillment = type, TableNumber = table, Total = total, Status = status, CreatedAt = day };
+
+        var report = ReportService.Build(
+        [
+            AtTable("5", 40m), AtTable(" 5 ", 60m), AtTable("5", 10m, OrderStatus.Canceled), // cancelado não conta
+            AtTable("2", 90m),
+            AtTable("varanda", 30m), AtTable("VARANDA", 30m), AtTable("Varanda", 30m),
+            AtTable(null, 25m, type: FulfillmentType.Delivery),
+        ], new DateOnly(2026, 12, 21), new DateOnly(2026, 12, 21));
+
+        Assert.Equal(
+            [new TableSales("varanda", 3, 90m, 30m), new TableSales("5", 2, 100m, 50m), new TableSales("2", 1, 90m, 90m)],
+            report.Tables);
     }
 
     // ---------- Endereço da loja no cadastro ----------

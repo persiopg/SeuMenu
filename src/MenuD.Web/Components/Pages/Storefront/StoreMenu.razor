@@ -7,6 +7,7 @@
 @inject OrderService OrderSvc
 @inject LoyaltyService Loyalty
 @inject CouponService CouponSvc
+@inject GrowthService Growth
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -68,12 +69,12 @@
                         @if (!LoyaltyOn && lostStamps > 0)
                         {
                             @* Programa encerrado: só o atalho; a explicação fica na carteirinha. *@
-                            <a class="sf-chip sf-chip-link" href="/carteirinha" data-enhance-nav="false"><Icon Name="gift" Size="14" />Minha carteirinha<Icon Name="chevron-right" Size="12" /></a>
+                            <a class="sf-chip sf-chip-link" href="/perfil" data-enhance-nav="false"><Icon Name="gift" Size="14" />Minha carteirinha<Icon Name="chevron-right" Size="12" /></a>
                         }
                     </div>
                     @if (LoyaltyOn)
                     {
-                        <a class="sf-loyalty" href="/carteirinha?loja=@store.Slug" data-enhance-nav="false">
+                        <a class="sf-loyalty" href="/perfil?loja=@store.Slug" data-enhance-nav="false">
                             <Icon Name="gift" Size="16" />
                             <span>
                                 @if (loyaltyCard is null)
@@ -174,7 +175,7 @@
     @if (cart.Count > 0 && view == View.Menu && editing is null)
     {
         <div class="cart-bar">
-            <button class="btn-brand w-100" @onclick="() => view = View.Cart">
+            <button class="btn-brand w-100" @onclick="OpenCart">
                 <span class="cart-count">@cart.Sum(i => i.Quantity)</span>
                 <span class="cart-label">Ver sacola</span>
                 <span>@Formatting.Money(Subtotal)</span>
@@ -258,6 +259,20 @@
                     @if (cart.Count > 0)
                     {
                         <button class="btn btn-link link-brand px-0 mt-2 fw-semibold text-decoration-none" @onclick="() => view = View.Menu"><Icon Name="plus" Size="16" /> Adicionar mais itens</button>
+                        @if (CanOrder && Suggested is { Count: > 0 } suggested)
+                        {
+                            <div class="suggest" role="group" aria-label="Peça também">
+                                <h4>Peça também</h4>
+                                @foreach (var p in suggested)
+                                {
+                                    <div class="suggest-row" @key="p.Id">
+                                        @if (!string.IsNullOrEmpty(p.ImagePath)) { <img src="@p.ImagePath" alt="" /> }
+                                        <span><strong>@p.Name</strong><br />@(p.HasSizes ? $"A partir de {Formatting.Money(p.MinPrice)}" : Formatting.Money(p.Price))</span>
+                                        <button class="btn btn-sm btn-light" @onclick="() => AddSuggested(p)" aria-label="@($"Adicionar {p.Name}")"><Icon Name="plus" Size="14" /> Adicionar</button>
+                                    </div>
+                                }
+                            </div>
+                        }
                         <div class="summary mt-3">
                             <div class="total border-0 mt-0 pt-0"><span>Subtotal</span><span>@Formatting.Money(Subtotal)</span></div>
                         </div>
@@ -298,7 +313,7 @@
                         }
                         <div>
                             <label class="field-label">Telefone / WhatsApp @(dineIn ? "(opcional)" : "")</label>
-                            <input class="form-control" @bind="customer.Phone" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" />
+                            <input class="form-control" @bind="customer.Phone" data-phone inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999" />
                         </div>
                     </div>
 
@@ -322,6 +337,18 @@
 
                         @if (fulfillment == FulfillmentType.Delivery)
                         {
+                            @if (savedAddresses.Count > 0)
+                            {
+                                <div class="saved-addresses" role="group" aria-label="Seus endereços salvos">
+                                    @foreach (var s in savedAddresses)
+                                    {
+                                        <button type="button" class="@(IsCurrentAddress(s.Address) ? "active" : "")" @onclick="() => UseAddress(s.Address)">
+                                            <Icon Name="@(s.Label.Equals("Trabalho", StringComparison.OrdinalIgnoreCase) ? "store" : "home")" Size="14" /> @s.Label
+                                        </button>
+                                    }
+                                    <a href="/perfil/dados" target="_blank" rel="noopener" class="small">Editar</a>
+                                </div>
+                            }
                             <AddressFields Address="customer.Address" ShowReference="true" Zones="store.DeliveryZones" Changed="StateHasChanged" />
                         }
                         else if (!string.IsNullOrEmpty(store.Address))
@@ -331,7 +358,7 @@
                     </div>
 
                     <div class="checkout-section">
-                        <h4>Pagamento <small class="fw-normal text-muted small">na entrega/retirada</small></h4>
+                        <h4>Pagamento @if (!(payment == PaymentMethods.Pix && store.ShowPixKey)) { <small class="fw-normal text-muted small">na entrega/retirada</small> }</h4>
                         <div class="pay-options mb-2">
                             @foreach (var m in Formatting.Split(store.PaymentMethods))
                             {
@@ -345,9 +372,16 @@
                                 <MoneyInput aria-label="Troco para quanto?" @bind-Value="changeFor" />
                             </div>
                         }
-                        @if (payment == PaymentMethods.Pix && !string.IsNullOrEmpty(store.PixKey))
+                        @if (payment == PaymentMethods.Pix && store.ShowPixKey && !string.IsNullOrEmpty(store.PixKey))
                         {
-                            <div class="info-box mt-2">Chave Pix: <strong>@store.PixKey</strong></div>
+                            @if (PixCode.NormalizeKey(store.PixKey) is not null)
+                            {
+                                <div class="info-box mt-2">O código Pix com o valor certo aparece assim que você enviar o pedido.</div>
+                            }
+                            else
+                            {
+                                <div class="info-box mt-2">Chave Pix: <strong>@store.PixKey</strong></div>
+                            }
                         }
                     </div>
                     }
@@ -365,7 +399,7 @@
                             {
                                 <div class="loyalty-join">
                                     <span>@Domain.Loyalty.RuleText(store!). Entre para ganhar o selo deste pedido.</span>
-                                    <a class="btn btn-sm btn-light text-nowrap" href="@LoginUrl" data-enhance-nav="false">Entrar com Google</a>
+                                    <button type="button" class="btn btn-sm btn-light text-nowrap" @onclick="GoToLogin">Entrar com Google</button>
                                 </div>
                             }
                             else
@@ -391,6 +425,15 @@
                                     }
                                 </div>
                             }
+                        </div>
+                    }
+                    else if (signedCustomerId is null)
+                    {
+                        <div class="checkout-section">
+                            <div class="loyalty-join">
+                                <span>Entre para acompanhar este pedido no seu perfil e não precisar digitar seus dados da próxima vez.</span>
+                                <button type="button" class="btn btn-sm btn-light text-nowrap" @onclick="GoToLogin">Entrar com Google</button>
+                            </div>
                         </div>
                     }
 
@@ -438,22 +481,22 @@
                 {
                     <div class="text-center py-5">
                         <div class="done-icon"><Icon Name="check" Size="34" /></div>
-                        <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number gerado!</h3>
-                        <p class="text-muted">@(dineIn ? "Envie a mensagem no WhatsApp para a cozinha receber. Depois é só aguardar na mesa." : "Agora é só enviar a mensagem no WhatsApp da loja para confirmar.")</p>
+                        <h3 class="sheet-heading mb-1">Pedido #@placed.Order.Number enviado!</h3>
+                        <p class="text-muted">@(dineIn ? "A cozinha já recebeu. É só aguardar na mesa." : "A loja já recebeu seu pedido e vai confirmar em instantes.")</p>
+                        @if (placed.PixCode is { } pix)
+                        {
+                            <div class="text-start mb-3"><PixPayment Code="@pix" Amount="placed.Order.Total" /></div>
+                        }
                         <div class="d-flex flex-column align-items-center gap-2">
-                            <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@whatsAppUrl"><Icon Name="whatsapp" /> Abrir WhatsApp</a>
-                            @if (!dineIn)
-                            {
-                                <a class="btn btn-link link-brand fw-semibold text-decoration-none" href="@TrackUrl(placed.Order.Id)"><Icon Name="receipt" Size="16" /> Acompanhar o pedido</a>
-                            }
+                            <a class="btn-brand d-inline-flex align-items-center gap-2 text-decoration-none" href="@TrackUrl(placed.Order.Id)"><Icon Name="receipt" /> Acompanhar o pedido</a>
                         </div>
                         @if (placed.Order.RewardRedeemed is not null)
                         {
                             <div class="loyalty-note ready mx-auto mt-4"><Icon Name="gift" Size="16" /> Seu prêmio vem junto: <strong>@placed.Order.RewardRedeemed</strong></div>
                         }
-                        else if (placed.Order.CustomerId is not null && placed.Order.Subtotal >= store!.LoyaltyMinOrder)
+                        else if (LoyaltyOn && placed.Order.CustomerId is not null && placed.Order.Subtotal >= store!.LoyaltyMinOrder)
                         {
-                            <div class="loyalty-note mx-auto mt-4"><Icon Name="gift" Size="16" /> Quando a loja concluir o pedido, você ganha 1 selo na <a href="/carteirinha" data-enhance-nav="false">carteirinha</a>.</div>
+                            <div class="loyalty-note mx-auto mt-4"><Icon Name="gift" Size="16" /> Quando a loja concluir o pedido, você ganha 1 selo na <a href="/perfil" data-enhance-nav="false">carteirinha</a>.</div>
                         }
                     </div>
                 }
@@ -472,7 +515,7 @@
             {
                 <div class="sheet-footer">
                     <button class="btn-brand w-100 justify-content-center" disabled="@sending" @onclick="PlaceOrder">
-                        <Icon Name="whatsapp" /> @(sending ? "Enviando..." : "Enviar pedido pelo WhatsApp")
+                        <Icon Name="check" /> @(sending ? "Enviando..." : "Fazer pedido")
                     </button>
                 </div>
             }
@@ -489,11 +532,28 @@
 
     // Carteirinha: cartão do cliente logado (null = visitante).
     private LoyaltyCard? loyaltyCard;
+    /// <summary>Cliente logado (com ou sem carteirinha nesta loja): o pedido vai para o perfil dele.</summary>
+    private Guid? signedCustomerId;
     private bool useReward;
     private bool LoyaltyOn => store is { LoyaltyReward.Length: > 0 } && store.LoyaltyActiveAt(DateTimeOffset.UtcNow);
     /// <summary>Selos do cliente numa loja que encerrou o programa.</summary>
     private int lostStamps;
-    private string LoginUrl => "/carteirinha/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath);
+    private string LoginUrl => "/perfil/entrar?voltar=" + Uri.EscapeDataString("/" + CurrentPath + "?finalizar=1");
+    /// <summary>1 = veio do login no meio do pedido: abre a finalização com a sacola salva.</summary>
+    [SupplyParameterFromQuery] public int? Finalizar { get; set; }
+    private string CheckoutDraftKey => $"menud:checkout:{store!.Slug}";
+
+    /// <summary>O que estava preenchido na finalização, para não perder na ida e volta do login.</summary>
+    private sealed record CheckoutDraft(FulfillmentType Fulfillment, PaymentMethods Payment, decimal? ChangeFor, string? Notes);
+
+    /// <summary>Guarda o formulário (o login sai da página) e vai para o Google.</summary>
+    private async Task GoToLogin()
+    {
+        await JS.TryInvokeVoidAsync("localStorage.setItem", CustomerKey, JsonSerializer.Serialize(customer, Json));
+        await JS.TryInvokeVoidAsync("sessionStorage.setItem", CheckoutDraftKey,
+            JsonSerializer.Serialize(new CheckoutDraft(fulfillment, payment, changeFor, orderNotes), Json));
+        Nav.NavigateTo(LoginUrl, forceLoad: true);
+    }
 
     private enum View { Menu, Cart, Checkout, Done }
 
@@ -513,6 +573,10 @@
     private Store? store;
     private Dictionary<Guid, Product> products = [];
     private List<CartItem> cart = [];
+    /// <summary>Sacola salva já lida do navegador (guarda a chave, caso a página mude de loja).</summary>
+    private string? restoredKey;
+    /// <summary>Loja, carteirinha e padrões de entrega/pagamento já carregados (a sacola salva só é lida depois).</summary>
+    private bool loaded;
     private View view = View.Menu;
 
     private string? search;
@@ -542,7 +606,6 @@
     private bool checkingCoupon;
     /// <summary>Pedido recente feito neste navegador (atalho para acompanhar).</summary>
     private SavedOrder? lastOrder;
-    private string? whatsAppUrl;
 
     private decimal Subtotal => cart.Sum(i => i.LineTotal);
     /// <summary>Taxa de entrega para o bairro digitado. Null = bairro não atendido.</summary>
@@ -560,6 +623,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        loaded = false;
         store = await Stores.GetMenuAsync(Slug);
         if (store is null)
         {
@@ -574,9 +638,11 @@
         tableFromLink = tableNumber is not null;
 
         loyaltyCard = null;
+        signedCustomerId = null;
         lostStamps = 0;
         if (AuthState is not null && (await AuthState).User.GetCustomerId() is { } customerId)
         {
+            signedCustomerId = customerId;
             if (LoyaltyOn) loyaltyCard = await Loyalty.GetCardAsync(store.Id, customerId);
             else lostStamps = await Loyalty.CountStampsAsync(store.Id, customerId);
         }
@@ -591,11 +657,15 @@
             fulfillment = store.AcceptsDelivery ? FulfillmentType.Delivery : FulfillmentType.Pickup;
             payment = Formatting.Split(store.PaymentMethods).FirstOrDefault();
         }
+        loaded = true;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || store is null) return;
+        // Não dá para olhar só o firstRender: a primeira renderização pode acontecer antes de a loja carregar,
+        // e aí a sacola salva nunca seria lida (aparecia vazia, por exemplo, na volta do login).
+        if (!loaded || store is null || restoredKey == CartKey) return;
+        restoredKey = CartKey;
         try
         {
             var savedCart = await JS.TryInvokeAsync<string?>("localStorage.getItem", CartKey);
@@ -614,7 +684,66 @@
                 lastOrder = o;
         }
         catch (JsonException) { /* dado antigo/corrompido: ignora */ }
+        await FillFromLastOrder();
+        // Voltou do login da carteirinha no meio do pedido: continua de onde parou, com o que já tinha preenchido.
+        if (Finalizar == 1 && cart.Count > 0)
+        {
+            view = View.Checkout;
+            await RestoreCheckoutDraft();
+        }
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// Cliente da carteirinha: completa nome, telefone e endereço com o último pedido dele.
+    /// Só preenche o que está vazio, para nunca apagar o que ele digitou ou o que o navegador lembrou.
+    /// </summary>
+    private async Task FillFromLastOrder()
+    {
+        savedAddresses = [];
+        if (signedCustomerId is not { } customerId || dineIn) return;
+        // Primeiro o que o cliente cadastrou em "Meus dados"; o que faltar vem do último pedido.
+        var profile = await Loyalty.GetProfileAsync(customerId);
+        var last = await OrderSvc.LastDetailsAsync(customerId, store!.Id);
+        savedAddresses = profile?.Addresses ?? [];
+        if (string.IsNullOrWhiteSpace(customer.Name)) customer.Name = profile?.Name ?? last?.Name ?? "";
+        if (string.IsNullOrWhiteSpace(customer.Phone)) customer.Phone = profile?.Phone ?? last?.Phone ?? "";
+        if (string.IsNullOrWhiteSpace(customer.Address.Street) && string.IsNullOrWhiteSpace(customer.Address.Neighborhood)
+            && (savedAddresses.FirstOrDefault()?.Address ?? last?.Address) is { } saved)
+            UseAddress(saved);
+    }
+
+    /// <summary>Endereços salvos em "Meus dados" (botões acima do endereço na finalização).</summary>
+    private IReadOnlyList<CustomerAddress> savedAddresses = [];
+
+    // Objeto novo (e não só os campos): o campo de endereço recomeça sem o resultado da busca de CEP anterior.
+    private void UseAddress(DeliveryAddress saved) => customer.Address = new DeliveryAddress
+    {
+        Street = saved.Street, Number = saved.Number, Complement = saved.Complement,
+        Neighborhood = saved.Neighborhood, Reference = saved.Reference, ZipCode = saved.ZipCode,
+    };
+
+    private bool IsCurrentAddress(DeliveryAddress saved) =>
+        string.Equals(customer.Address.Street, saved.Street, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(customer.Address.Number, saved.Number, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(customer.Address.Neighborhood, saved.Neighborhood, StringComparison.OrdinalIgnoreCase);
+
+    private async Task RestoreCheckoutDraft()
+    {
+        var saved = await JS.TryInvokeAsync<string?>("sessionStorage.getItem", CheckoutDraftKey);
+        await JS.TryInvokeVoidAsync("sessionStorage.removeItem", CheckoutDraftKey);
+        if (string.IsNullOrEmpty(saved) || dineIn) return;
+        CheckoutDraft? draft;
+        try { draft = JsonSerializer.Deserialize<CheckoutDraft>(saved, Json); }
+        catch (JsonException) { return; }
+        if (draft is null) return;
+        // Só aceita o que a loja ainda oferece (ela pode ter mudado no meio do caminho).
+        if ((draft.Fulfillment == FulfillmentType.Delivery && store!.AcceptsDelivery)
+            || (draft.Fulfillment == FulfillmentType.Pickup && store!.AcceptsPickup))
+            fulfillment = draft.Fulfillment;
+        if (Formatting.Split(store!.PaymentMethods).Contains(draft.Payment)) payment = draft.Payment;
+        changeFor = draft.ChangeFor;
+        orderNotes = draft.Notes;
     }
 
     /// <summary>Máximo permitido para a linha <paramref name="lineKey"/>, considerando o estoque já usado pelas outras linhas.</summary>
@@ -628,6 +757,32 @@
         if (!p.IsAvailable) return;
         editingExisting = false;
         editing = new CartItem { Product = p };
+    }
+
+    /// <summary>Produtos a sugerir, do mais ao menos indicado (plano Completo).</summary>
+    private List<Guid> suggestionRank = [];
+    private List<Product> Suggested => Suggestions.Pick(suggestionRank, products, cart.Select(i => i.Product).ToList());
+
+    private async Task OpenCart()
+    {
+        view = View.Cart;
+        if (cart.Count > 0 && Plans.Get(store!.Plan).Growth)
+            suggestionRank = await Growth.RankSuggestionsAsync(store.Id, cart.Select(i => i.Product.Id).ToHashSet());
+    }
+
+    /// <summary>Sem tamanho para escolher, vai direto para a sacola.</summary>
+    private async Task AddSuggested(Product p)
+    {
+        var item = new CartItem { Product = p, FromSuggestion = true };
+        if (item.IsComplete)
+        {
+            cart.Add(item);
+            await SaveCart();
+            return;
+        }
+        editingExisting = false;
+        editing = item;
+        view = View.Menu;
     }
 
     private void EditItem(CartItem item)
@@ -644,8 +799,9 @@
         var index = cart.FindIndex(i => i.Key == editing.Key);
         if (index >= 0) cart[index] = editing; else cart.Add(editing);
         var wasEditing = editingExisting;
+        var fromSuggestion = editing.FromSuggestion;
         editing = null;
-        if (wasEditing) view = View.Cart;
+        if (wasEditing || fromSuggestion) await OpenCart();
         await SaveCart();
     }
 
@@ -675,7 +831,7 @@
             Notes = orderNotes,
             Items = cart.Select(i => i.ToLine()).ToList(),
             // Vem do login (cookie), não de algo que o navegador mande.
-            CustomerId = loyaltyCard?.CustomerId,
+            CustomerId = signedCustomerId,
             UseReward = useReward && loyaltyCard is { RewardAvailable: true },
             CouponCode = dineIn ? null : coupon?.Code,
         };
@@ -688,10 +844,8 @@
             return;
         }
 
+        // O pedido já chegou no painel da loja (som, aviso e impressão): não passa mais pelo WhatsApp.
         placed = result.Value!;
-        // Na mesa o cliente está na loja; fora dela, a mensagem leva o link para acompanhar.
-        whatsAppUrl = dineIn ? placed.WhatsAppUrl
-            : WhatsAppMessageBuilder.BuildUrl(store!, placed.Order, Nav.BaseUri.TrimEnd('/') + TrackUrl(placed.Order.Id));
         cart.Clear();
         useReward = false;
         coupon = null;
@@ -705,7 +859,6 @@
             lastOrder = new SavedOrder { Id = placed.Order.Id, Number = placed.Order.Number, CreatedAt = placed.Order.CreatedAt };
             await JS.TryInvokeVoidAsync("localStorage.setItem", LastOrderKey, JsonSerializer.Serialize(lastOrder, Json));
         }
-        await JS.TryInvokeVoidAsync("open", whatsAppUrl, "_self");
     }
 
     private async Task OnCouponKey(KeyboardEventArgs e)

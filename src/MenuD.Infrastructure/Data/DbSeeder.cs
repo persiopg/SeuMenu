@@ -22,7 +22,7 @@ public static class DbSeeder
         else await db.Database.EnsureCreatedAsync();
 
         var roles = sp.GetRequiredService<RoleManager<IdentityRole>>();
-        foreach (var role in new[] { Roles.SuperAdmin, Roles.StoreOwner })
+        foreach (var role in new[] { Roles.SuperAdmin, Roles.StoreOwner, Roles.Waiter, Roles.Kitchen })
             if (!await roles.RoleExistsAsync(role))
                 await roles.CreateAsync(new IdentityRole(role));
 

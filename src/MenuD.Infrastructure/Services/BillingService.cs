@@ -8,11 +8,11 @@ namespace MenuD.Infrastructure.Services;
 public record OwnerContact(string Name, string Email, bool IsBlocked);
 
 /// <summary>Uma loja na gestão de lojistas.</summary>
-public record StoreAccount(Store Store, BillingStatus Status, decimal AmountDue, IReadOnlyList<OwnerContact> Owners);
+public record StoreAccount(Store Store, BillingStatus Status, decimal AmountDue, IReadOnlyList<OwnerContact> Owners, StoreSubscription? Card = null);
 
 /// <summary>Mensalidade das lojas: vencimento, pagamento confirmado à mão, Pix e avisos por e-mail.</summary>
 public class BillingService(IDbContextFactory<AppDbContext> dbFactory, IMailer mailer, EmailOptions emailOptions,
-    TimeProvider clock, ILogger<BillingService> logger)
+    TimeProvider clock, ILogger<BillingService> logger, MercadoPagoOptions? cardOptions = null)
 {
     private readonly string siteUrl = emailOptions.SiteUrl.TrimEnd('/');
 
@@ -63,14 +63,23 @@ public class BillingService(IDbContextFactory<AppDbContext> dbFactory, IMailer m
         ? PixCode.Build(settings.PixKey!, settings.PixName!, settings.PixCity!, Billing.AmountDue(store), "MENUD" + store.Slug)
         : null;
 
+    /// <summary>
+    /// O Pix que esta loja pode pagar agora. Com o cartão funcionando, o Pix é só para o plano anual;
+    /// sem o Mercado Pago configurado, vale para os dois. Com cartão ativo, nunca (pagaria duas vezes).
+    /// </summary>
+    public string? PixOffer(Store store, PlatformSettings settings, StoreSubscription? card) =>
+        card is { Status: SubscriptionStatus.Active } || (cardOptions?.Enabled == true && store.BillingCycle == BillingCycle.Monthly)
+            ? null : PixFor(store, settings);
+
     /// <summary>Conversa no WhatsApp da loja com a cobrança pronta.</summary>
-    public string ChargeUrl(Store store, PlatformSettings settings)
+    public string ChargeUrl(Store store, PlatformSettings settings, StoreSubscription? card = null)
     {
         var amount = Formatting.Money(Billing.AmountDue(store));
         var when = store.NextDueDate is not { } due ? ""
             : due < Today ? $", vencida em {Billing.DateText(due)}" : $", com vencimento em {Billing.DateText(due)}";
         var text = $"Olá! Aqui é do Menu-D. A mensalidade da {store.Name} é de {amount}{when}.";
-        if (PixFor(store, settings) is { } pix) text += $"\n\nPix copia e cola:\n{pix}";
+        if (PixOffer(store, settings, card) is { } pix) text += $"\n\nPix copia e cola:\n{pix}";
+        else text += $"\n\nPara pagar: {siteUrl}/painel/plano";
         return $"https://wa.me/{Formatting.OnlyDigits(store.WhatsAppNumber)}?text={Uri.EscapeDataString(text)}";
     }
 
@@ -81,24 +90,34 @@ public class BillingService(IDbContextFactory<AppDbContext> dbFactory, IMailer m
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var stores = await db.Stores.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct);
         var owners = await OwnersAsync(db, null, ct);
-        return stores.Select(s => Account(s, owners)).ToList();
+        var cards = await CardsAsync(db, null, ct);
+        return stores.Select(s => Account(s, owners, cards)).ToList();
     }
 
     public async Task<StoreAccount?> GetAccountAsync(Guid storeId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == storeId, ct);
-        return store is null ? null : Account(store, await OwnersAsync(db, storeId, ct));
+        return store is null ? null : Account(store, await OwnersAsync(db, storeId, ct), await CardsAsync(db, storeId, ct));
     }
 
-    private StoreAccount Account(Store store, ILookup<Guid, OwnerContact> owners) =>
-        new(store, Billing.StatusOf(store, Today), Billing.AmountDue(store), owners[store.Id].ToList());
+    private StoreAccount Account(Store store, ILookup<Guid, OwnerContact> owners, ILookup<Guid, StoreSubscription> cards) =>
+        new(store, Billing.StatusOf(store, Today), Billing.AmountDue(store), owners[store.Id].ToList(), cards[store.Id].FirstOrDefault());
+
+    /// <summary>Assinaturas no cartão (sem os links que ninguém concluiu), da mais nova à mais antiga.</summary>
+    private static async Task<ILookup<Guid, StoreSubscription>> CardsAsync(AppDbContext db, Guid? storeId, CancellationToken ct) =>
+        (await db.StoreSubscriptions.AsNoTracking()
+            .Where(s => (s.Status == SubscriptionStatus.Active || s.Status == SubscriptionStatus.Paused) && (storeId == null || s.StoreId == storeId))
+            .OrderByDescending(s => s.CreatedAt).ToListAsync(ct)).ToLookup(s => s.StoreId);
 
     private async Task<ILookup<Guid, OwnerContact>> OwnersAsync(AppDbContext db, Guid? storeId, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var users = await db.Users.AsNoTracking()
             .Where(u => u.StoreId != null && (storeId == null || u.StoreId == storeId))
+            // Garçom e cozinha não recebem cobrança.
+            .Where(u => !db.UserRoles.Any(ur => ur.UserId == u.Id
+                && db.Roles.Any(r => r.Id == ur.RoleId && (r.Name == Roles.Waiter || r.Name == Roles.Kitchen))))
             .OrderBy(u => u.FullName)
             .Select(u => new { u.StoreId, u.FullName, u.Email, u.LockoutEnd })
             .ToListAsync(ct);
@@ -171,6 +190,42 @@ public class BillingService(IDbContextFactory<AppDbContext> dbFactory, IMailer m
         return Result<StorePayment>.Ok(payment);
     }
 
+    /// <summary>Registra uma cobrança aprovada no cartão. Repetir a mesma não faz nada.</summary>
+    internal async Task RecordCardPaymentAsync(Guid storeId, CardCharge charge, BillingCycle cycle, DateTimeOffset? nextChargeAt, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await db.StorePayments.AnyAsync(p => p.ExternalId == charge.PaymentId, ct)) return;
+        var store = await db.Stores.FirstAsync(s => s.Id == storeId, ct);
+        var payment = new StorePayment
+        {
+            StoreId = storeId,
+            PaidAt = clock.GetUtcNow(),
+            Amount = charge.Amount,
+            Plan = store.Plan,
+            BillingCycle = cycle,
+            PreviousDueDate = store.NextDueDate,
+            NewDueDate = Billing.DueAfterCharge(store.NextDueDate, cycle, Billing.Today(charge.At),
+                nextChargeAt is { } next ? Billing.Today(next) : null),
+            RecordedBy = "Cartão (Mercado Pago)",
+            ExternalId = charge.PaymentId,
+        };
+        store.NextDueDate = payment.NewDueDate;
+        store.BillingCycle = cycle;
+        store.Version = Guid.NewGuid();
+        db.StorePayments.Add(payment);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            // A tela e a rotina conferiram juntas, ou a loja recebeu um pedido neste instante: a próxima conferência resolve.
+            logger.LogInformation(ex, "Cobrança {PaymentId} não registrada agora.", charge.PaymentId);
+            return;
+        }
+        await TrySendAsync(store, (await OwnersAsync(db, storeId, ct))[storeId], BillingEmails.Received(store, payment, siteUrl), ct);
+    }
+
     /// <summary>Desfaz o último "Recebi" (clique errado): volta o vencimento anterior.</summary>
     public async Task<Result<bool>> UndoLastPaymentAsync(Guid storeId, Guid paymentId, CancellationToken ct = default)
     {
@@ -178,6 +233,7 @@ public class BillingService(IDbContextFactory<AppDbContext> dbFactory, IMailer m
         var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == storeId, ct);
         var last = await db.StorePayments.Where(p => p.StoreId == storeId).OrderByDescending(p => p.PaidAt).FirstOrDefaultAsync(ct);
         if (store is null || last is null || last.Id != paymentId) return Result<bool>.Fail("Só dá para desfazer o último pagamento.");
+        if (last.ExternalId is not null) return Result<bool>.Fail("Pagamento no cartão não se desfaz aqui: faça o estorno no Mercado Pago.");
         if (store.NextDueDate != last.NewDueDate)
             return Result<bool>.Fail("O vencimento foi alterado depois deste pagamento. Ajuste a data à mão.");
         store.NextDueDate = last.PreviousDueDate;
@@ -245,7 +301,8 @@ public class BillingService(IDbContextFactory<AppDbContext> dbFactory, IMailer m
     private async Task<string?> NotifyAsync(AppDbContext db, Store store, PlatformSettings settings, IEnumerable<OwnerContact> owners, CancellationToken ct)
     {
         var status = Billing.StatusOf(store, Today);
-        var sentTo = await TrySendAsync(store, owners, BillingEmails.Notice(store, status, PixFor(store, settings), siteUrl), ct);
+        var card = (await CardsAsync(db, store.Id, ct))[store.Id].FirstOrDefault();
+        var sentTo = await TrySendAsync(store, owners, BillingEmails.Notice(store, status, PixOffer(store, settings, card), siteUrl, card), ct);
         if (sentTo is null) return null;
         db.BillingNotices.Add(new BillingNotice
         {

@@ -3,6 +3,7 @@
 @layout BackofficeLayout
 @rendermode InteractiveServer
 @inject BillingService BillingSvc
+@inject SubscriptionService Cards
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -43,9 +44,17 @@ else
                     <p class="small">A loja não está recebendo pedidos. Eles voltam assim que você registrar o pagamento.</p>
                 }
 
+                @if (account.Card is { } card)
+                {
+                    <div class="info-box mb-3">
+                        <strong>Paga no cartão</strong>: @Formatting.Money(card.Amount) por @(card.Cycle == BillingCycle.Yearly ? "ano" : "mês"). A confirmação é automática.
+                        @if (card.ChargeDeclined || card.Status == SubscriptionStatus.Paused) { <strong>O cartão foi recusado.</strong> }
+                        <div class="mt-2"><button class="btn btn-sm btn-ghost-danger" @onclick="CancelCardAsync" disabled="@busy">Cancelar assinatura do cartão</button></div>
+                    </div>
+                }
                 <div class="d-flex flex-wrap gap-2">
                     <button class="btn btn-primary" @onclick="ReceiveAsync" disabled="@busy"><Icon Name="check" Size="16" /> Recebi @Formatting.Money(account.AmountDue)</button>
-                    <a class="btn btn-light" href="@BillingSvc.ChargeUrl(store, settings)" target="_blank" rel="noopener"><Icon Name="whatsapp" Size="16" /> Cobrar no WhatsApp</a>
+                    <a class="btn btn-light" href="@BillingSvc.ChargeUrl(store, settings, account.Card)" target="_blank" rel="noopener"><Icon Name="whatsapp" Size="16" /> Cobrar no WhatsApp</a>
                     @if (BillingSvc.EmailEnabled && store.NextDueDate is not null)
                     {
                         <button class="btn btn-light" @onclick="SendEmailAsync" disabled="@busy"><Icon Name="mail" Size="16" /> Enviar e-mail</button>
@@ -82,7 +91,7 @@ else
                             <strong>@Formatting.Money(p.Amount)</strong> <span class="small text-muted">@Plans.Get(p.Plan).Name @(p.BillingCycle == BillingCycle.Yearly ? "anual" : "mensal")</span>
                             <div class="small text-muted">@Billing.BrazilTime(p.PaidAt).ToString("dd/MM/yyyy HH:mm") por @p.RecordedBy · vale até @Billing.DateText(p.NewDueDate)</div>
                         </div>
-                        @if (p == payments[0])
+                        @if (p == payments[0] && p.ExternalId is null)
                         {
                             <button class="btn btn-sm btn-ghost-danger" @onclick="() => UndoAsync(p)" disabled="@busy">Desfazer</button>
                         }
@@ -157,7 +166,8 @@ else
     private async Task ReceiveAsync()
     {
         var store = account!.Store;
-        if (!await JS.ConfirmAsync($"Confirmar que você recebeu {Formatting.Money(account.AmountDue)} da loja {store.Name}?")) return;
+        var warning = account.Card is { Status: SubscriptionStatus.Active } ? " Atenção: esta loja também é cobrada no cartão." : "";
+        if (!await JS.ConfirmAsync($"Confirmar que você recebeu {Formatting.Money(account.AmountDue)} da loja {store.Name}?{warning}")) return;
         var by = (await AuthState!).User.GetDisplayName();
         await RunAsync(() => BillingSvc.RecordPaymentAsync(Id, store.NextDueDate, by),
             p => $"Pagamento registrado. Próximo vencimento: {Billing.DateText(p.NewDueDate)}.");
@@ -167,6 +177,12 @@ else
     {
         if (!await JS.ConfirmAsync($"Desfazer o pagamento de {Formatting.Money(payment.Amount)}? O vencimento volta ao que era antes.")) return;
         await RunAsync(() => BillingSvc.UndoLastPaymentAsync(Id, payment.Id), _ => "Pagamento desfeito.");
+    }
+
+    private async Task CancelCardAsync()
+    {
+        if (!await JS.ConfirmAsync("Cancelar a assinatura do cartão desta loja? O que já foi pago continua valendo.")) return;
+        await RunAsync(() => Cards.CancelAsync(Id), _ => "Assinatura do cartão cancelada.");
     }
 
     private Task SaveDueAsync() => RunAsync(() => BillingSvc.SetDueDateAsync(Id, newDue), _ => "Vencimento salvo.");

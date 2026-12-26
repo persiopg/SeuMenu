@@ -5,6 +5,9 @@
 @inherits StorePageBase
 @using QRCoder
 @inject BillingService BillingSvc
+@inject SubscriptionService Cards
+@inject NavigationManager Nav
+@implements IDisposable
 @inject CatalogService Catalog
 @inject IJSRuntime JS
 
@@ -28,7 +31,66 @@
         </div>
     </div>
 
-    @if (account.Status != BillingStatus.NotBilled)
+    <ErrorList Errors="errors" />
+    @if (message is not null) { <div class="alert alert-success py-2" role="status">@message</div> }
+
+    @if (Cards.Enabled && account.Status != BillingStatus.NotBilled)
+    {
+        <div class="section-card mb-4">
+            @if (card is { Status: SubscriptionStatus.Active, ChargeDeclined: false })
+            {
+                <h2 class="card-title-sm mb-2">Pagamento no cartão</h2>
+                @if (store.NextDueDate < BillingSvc.Today)
+                {
+                    <p>Cartão cadastrado. Estamos confirmando a cobrança de @Formatting.Money(card.Amount), e isso pode levar alguns minutos. Não precisa pagar de novo.</p>
+                }
+                else
+                {
+                    <p>Seu cartão está cadastrado. A próxima cobrança, de <strong>@Formatting.Money(card.Amount)</strong>, é em <strong>@Billing.DateText(store.NextDueDate!.Value)</strong>.</p>
+                }
+                <div class="d-flex gap-2 flex-wrap">
+                    <a class="btn btn-light" href="@card.CheckoutUrl">Trocar o cartão</a>
+                    <button class="btn btn-ghost-danger" disabled="@busy" @onclick="CancelAsync">Cancelar assinatura</button>
+                </div>
+                <p class="small text-muted mt-3 mb-0">Para mudar entre mensal e anual, cancele e assine de novo. O que já está pago continua valendo.</p>
+            }
+            else
+            {
+                <h2 class="card-title-sm mb-2">Como você quer pagar?</h2>
+                @if (card is { ChargeDeclined: true } or { Status: SubscriptionStatus.Paused })
+                {
+                    <div class="alert alert-warning py-2">Seu cartão foi recusado. Cadastre outro para continuar.</div>
+                }
+                @if (store.NextDueDate > BillingSvc.Today)
+                {
+                    <p class="text-muted">A primeira cobrança no cartão será só em <strong>@Billing.DateText(store.NextDueDate!.Value)</strong>. Cadastrar antes não perde dias.</p>
+                }
+                else
+                {
+                    <p class="text-muted">A cobrança é feita assim que você cadastrar o cartão.</p>
+                }
+                <div class="pay-choice">
+                    <div>
+                        <strong>Mensal</strong>
+                        <div class="stat-value">@Formatting.Money(plan.MonthlyPrice) <small>por mês</small></div>
+                        <button class="btn btn-primary" disabled="@busy" @onclick="() => PayByCardAsync(BillingCycle.Monthly)">Assinar no cartão de crédito</button>
+                    </div>
+                    <div>
+                        <strong>Anual</strong>
+                        <div class="stat-value">@Formatting.Money(plan.YearlyTotal) <small>por ano</small></div>
+                        <button class="btn btn-primary" disabled="@busy" @onclick="() => PayByCardAsync(BillingCycle.Yearly)">Pagar no cartão de crédito</button>
+                        <button class="btn btn-light" disabled="@busy" @onclick="YearlyPixAsync">Pagar com Pix</button>
+                        <div class="small text-muted">No cartão, o valor do ano entra de uma vez e precisa caber no limite.</div>
+                    </div>
+                </div>
+                <label class="form-label mt-3" for="payer">Seu e-mail no Mercado Pago</label>
+                <input id="payer" type="email" class="form-control" style="max-width:380px" maxlength="256" @bind="payerEmail" />
+                <div class="form-text">Use na página de pagamento este mesmo e-mail, senão o Mercado Pago recusa. O cartão é digitado lá: o Menu-D não vê nem guarda o número. Pode aparecer uma cobrança pequena de validação, que é devolvida sozinha.</div>
+            }
+        </div>
+    }
+
+    @if (account.Status != BillingStatus.NotBilled && (pix is not null || !Cards.Enabled))
     {
         <div class="section-card mb-4">
             <h2 class="card-title-sm mb-3">Pagar @Formatting.Money(account.AmountDue) com Pix</h2>
@@ -70,16 +132,85 @@
     private PlatformSettings settings = new();
     private string? pix;
     private int visibleProducts;
+    private StoreSubscription? card;
+    private string? payerEmail;
+    private bool busy;
+    private string? message;
+    private IReadOnlyList<string>? errors;
+    private Timer? timer;
+
+    [SupplyParameterFromQuery] private int? Cartao { get; set; }
     private bool copied;
 
     protected override async Task OnStoreInitializedAsync()
     {
         visibleProducts = await Catalog.CountVisibleProductsAsync(StoreId);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
         settings = await BillingSvc.GetSettingsAsync();
         var loaded = await BillingSvc.GetAccountAsync(StoreId);
-        if (loaded is not null) pix = BillingService.PixFor(loaded.Store, settings);
+        if (loaded is not null) pix = BillingSvc.PixOffer(loaded.Store, settings, loaded.Card);
+        card = loaded?.Card;
         account = loaded;
     }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Cards.Enabled || !RendererInfo.IsInteractive) return;
+        payerEmail = (await AuthState!).User.FindFirst(ClaimTypes.Email)?.Value;
+        await RefreshAsync();
+        // Voltou do Mercado Pago: o cartão pode levar alguns instantes para aparecer.
+        if (Cartao == 1) timer = new Timer(_ => InvokeAsync(RefreshAsync), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(15));
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (busy) return;
+        await Cards.SyncAsync(StoreId);
+        await LoadAsync();
+        // Assinatura ativa e em dia: não há mais o que esperar.
+        if (card is { Status: SubscriptionStatus.Active } && account!.Store.NextDueDate >= BillingSvc.Today) timer?.Dispose();
+        StateHasChanged();
+    }
+
+    private async Task PayByCardAsync(BillingCycle cycle)
+    {
+        if (busy) return;
+        busy = true; message = null;
+        var result = await Cards.StartAsync(StoreId, cycle, payerEmail ?? "");
+        errors = result.Errors;
+        if (result.Succeeded) { Nav.NavigateTo(result.Value!, forceLoad: true); return; }
+        await LoadAsync();
+        busy = false;
+    }
+
+    private async Task YearlyPixAsync()
+    {
+        if (busy) return;
+        busy = true; message = null;
+        errors = (await Cards.ChooseYearlyPixAsync(StoreId)).Errors;
+        await LoadAsync();
+        if (errors.Count == 0 && pix is null) errors = ["O Pix do Menu-D ainda não foi cadastrado. Fale com o suporte."];
+        busy = false;
+    }
+
+    private async Task CancelAsync()
+    {
+        if (busy) return;
+        var until = account!.Store.NextDueDate is { } due && due >= BillingSvc.Today ? $" A loja continua funcionando até {Billing.DateText(due)}." : "";
+        if (!await JS.ConfirmAsync($"Cancelar a assinatura? O cartão não será mais cobrado.{until}")) return;
+        busy = true; message = null;
+        var result = await Cards.CancelAsync(StoreId);
+        errors = result.Errors;
+        if (result.Succeeded) message = $"Assinatura cancelada.{until}";
+        await LoadAsync();
+        busy = false;
+    }
+
+    public void Dispose() => timer?.Dispose();
 
     private async Task CopyAsync() => copied = await JS.TryInvokeAsync<bool>("menuD.copy", pix);
 

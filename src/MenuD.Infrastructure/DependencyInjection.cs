@@ -25,8 +25,11 @@ public static class DependencyInjection
         services.AddScoped<UserAdminService>();
         services.AddScoped<LoyaltyService>();
         services.AddScoped<BillingService>();
+        services.AddScoped<SubscriptionService>();
+        services.AddSingleton(config.GetSection("MercadoPago").Get<MercadoPagoOptions>() ?? new MercadoPagoOptions());
         services.AddScoped<CouponService>();
         services.AddScoped<ReportService>();
+        services.AddScoped<GrowthService>();
         services.AddScoped<CustomerHistoryService>();
         services.AddScoped<SignupService>();
         services.TryAddSingleton(TimeProvider.System);

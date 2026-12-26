@@ -20,6 +20,8 @@ public record CepResult(CepStatus Status, string? Street = null, string? Neighbo
 public class CepService(HttpClient http, IMemoryCache cache, ILogger<CepService> logger)
 {
     public const string BaseUrl = "https://viacep.com.br/";
+    private const int Attempts = 2;
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(6);
 
     public async Task<CepResult> LookupAsync(string? cep, CancellationToken ct = default)
     {
@@ -27,24 +29,29 @@ public class CepService(HttpClient http, IMemoryCache cache, ILogger<CepService>
         if (digits.Length != 8) return new CepResult(CepStatus.Invalid);
         if (cache.TryGetValue("cep:" + digits, out CepResult? cached) && cached is not null) return cached;
 
-        CepResult result;
-        try
+        CepResult? result = null;
+        // O ViaCEP às vezes engasga por alguns segundos: tenta duas vezes antes de dizer que está fora do ar.
+        for (var attempt = 1; result is null; attempt++)
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            var response = await http.GetAsync($"ws/{digits}/json/", timeout.Token);
-            if (response.StatusCode == System.Net.HttpStatusCode.BadRequest) return new CepResult(CepStatus.Invalid);
-            response.EnsureSuccessStatusCode();
-            var body = await response.Content.ReadFromJsonAsync<ViaCepResponse>(timeout.Token);
-            result = body is null || IsError(body.Erro)
-                ? new CepResult(CepStatus.NotFound)
-                : new CepResult(CepStatus.Found, Clean(body.Logradouro), Clean(body.Bairro), Clean(body.Localidade), Clean(body.Uf));
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-        {
-            if (ct.IsCancellationRequested) throw;
-            logger.LogWarning(ex, "Consulta de CEP indisponível");
-            return new CepResult(CepStatus.Unavailable); // não guarda em cache: pode voltar já já
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(AttemptTimeout);
+                var response = await http.GetAsync($"ws/{digits}/json/", timeout.Token);
+                if (response.StatusCode == System.Net.HttpStatusCode.BadRequest) return new CepResult(CepStatus.Invalid);
+                response.EnsureSuccessStatusCode();
+                var body = await response.Content.ReadFromJsonAsync<ViaCepResponse>(timeout.Token);
+                result = body is null || IsError(body.Erro)
+                    ? new CepResult(CepStatus.NotFound)
+                    : new CepResult(CepStatus.Found, Clean(body.Logradouro), Clean(body.Bairro), Clean(body.Localidade), Clean(body.Uf));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                if (ct.IsCancellationRequested) throw;
+                if (attempt < Attempts) continue;
+                logger.LogWarning(ex, "Consulta de CEP indisponível");
+                return new CepResult(CepStatus.Unavailable); // não guarda em cache: pode voltar já já
+            }
         }
 
         // CEP quase nunca muda: guarda por um dia (e evita consultar de novo a cada letra).

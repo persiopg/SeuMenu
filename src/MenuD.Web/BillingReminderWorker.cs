@@ -3,7 +3,7 @@ using MenuD.Infrastructure.Services;
 
 namespace MenuD.Web;
 
-/// <summary>De tempos em tempos, em horário comercial, envia os avisos de mensalidade que faltam.</summary>
+/// <summary>De tempos em tempos, confere os cartões (dia e noite) e envia os avisos de mensalidade que faltam (em horário comercial).</summary>
 public class BillingReminderWorker(IServiceScopeFactory scopes, TimeProvider clock, ILogger<BillingReminderWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -14,7 +14,14 @@ public class BillingReminderWorker(IServiceScopeFactory scopes, TimeProvider clo
             await Task.Delay(TimeSpan.FromMinutes(1), clock, stoppingToken); // deixa o site terminar de subir
             do
             {
-                if (Billing.BrazilTime(clock.GetUtcNow()).Hour is >= 8 and < 20) await RunAsync(stoppingToken);
+                // Primeiro o cartão: quem acabou de pagar não recebe aviso de atraso.
+                await RunAsync(sp => sp.GetRequiredService<SubscriptionService>().SyncAllAsync(stoppingToken), stoppingToken);
+                if (Billing.BrazilTime(clock.GetUtcNow()).Hour is >= 8 and < 20)
+                    await RunAsync(async sp =>
+                    {
+                        var sent = await sp.GetRequiredService<BillingService>().SendDueNoticesAsync(stoppingToken);
+                        if (sent > 0) logger.LogInformation("{Count} aviso(s) de mensalidade enviados.", sent);
+                    }, stoppingToken);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -24,17 +31,16 @@ public class BillingReminderWorker(IServiceScopeFactory scopes, TimeProvider clo
         }
     }
 
-    private async Task RunAsync(CancellationToken ct)
+    private async Task RunAsync(Func<IServiceProvider, Task> action, CancellationToken ct)
     {
         try
         {
             using var scope = scopes.CreateScope();
-            var sent = await scope.ServiceProvider.GetRequiredService<BillingService>().SendDueNoticesAsync(ct);
-            if (sent > 0) logger.LogInformation("{Count} aviso(s) de mensalidade enviados.", sent);
+            await action(scope.ServiceProvider);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogError(ex, "Falha ao processar os avisos de mensalidade."); // tenta de novo na próxima volta
+            logger.LogError(ex, "Falha na rotina da mensalidade."); // tenta de novo na próxima volta
         }
     }
 }
