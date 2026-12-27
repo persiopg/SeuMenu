@@ -1,0 +1,28 @@
+.nf {
+    min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; overflow: hidden;
+    padding: 24px clamp(16px, 4vw, 48px); background: var(--sm-primary); color: #fff;
+}
+/* O símbolo já é laranja: sobre este fundo só o "D" branco aparece. */
+.nf ::deep .nf-brand { align-self: flex-start; padding: 0; color: #fff; font-size: 1.25rem; }
+.nf ::deep .bo-brand-d { color: #fff; }
+
+.nf-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 0 40px; }
+.nf-scene { width: min(100%, 1000px, 112vh); height: auto; overflow: visible; }
+.nf-digit path { fill: none; stroke: #fff; stroke-width: 82; stroke-linecap: round; stroke-linejoin: round; }
+.nf-plate { cursor: pointer; }
+
+.nf-lid { transform: translateY(-1100px); animation: nf-open .75s cubic-bezier(.6, -.2, .75, .4) .8s backwards; }
+@keyframes nf-open { from { transform: none; } }
+
+.nf h1 { color: #fff; font-size: clamp(1.75rem, 4.6vw, 3.25rem); font-weight: 800; letter-spacing: -.03em; line-height: 1.08; margin: clamp(28px, 5vh, 52px) 0 14px; text-wrap: balance; }
+.nf-text { color: #1C0A02; font-size: 1.1rem; font-weight: 500; line-height: 1.5; max-width: 34em; margin: 0 0 28px; text-wrap: pretty; }
+
+.nf-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.nf-actions .btn { min-height: 50px; padding: 0 24px; font-size: 1.05rem; }
+.nf-home, .nf-home:hover { background: #fff; color: var(--sm-primary-hover); }
+.nf-home:hover { background: var(--sm-primary-soft); }
+.nf-serve, .nf-serve:hover, .nf-serve:active { color: #fff !important; background: #1C0A02 !important; }
+.nf-serve:hover { background: #431407 !important; }
+.nf-actions .btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: none; }
+
+@media (prefers-reduced-motion: reduce) { .nf-lid { animation: none; } }

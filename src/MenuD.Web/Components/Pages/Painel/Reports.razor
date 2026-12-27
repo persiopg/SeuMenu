@@ -15,7 +15,24 @@
     {
         <button class="@(period == key ? "active" : "")" @onclick="() => SetPeriod(key)">@label</button>
     }
+    <button class="@(period == Custom ? "active" : "")" aria-expanded="@(choosing ? "true" : "false")" @onclick="ChooseDates">Escolher datas</button>
 </div>
+
+@if (choosing)
+{
+    <form class="period-form" @onsubmit="ShowCustom">
+        <div>
+            <label class="form-label" for="from">De</label>
+            <input id="from" type="date" class="form-control" max="@Iso(Today)" required @bind="customFrom" />
+        </div>
+        <div>
+            <label class="form-label" for="to">Até</label>
+            <input id="to" type="date" class="form-control" max="@Iso(Today)" required @bind="customTo" />
+        </div>
+        <button type="submit" class="btn btn-primary">Ver período</button>
+        @if (customError is not null) { <p class="text-danger small mb-0 w-100" role="alert">@customError</p> }
+    </form>
+}
 
 @if (report is null)
 {
@@ -43,9 +60,16 @@ else
                 <a class="btn btn-light align-self-start" href="@CsvUrl" download>Baixar planilha</a>
             </div>
             <div class="d-flex flex-wrap gap-4">
-                @Compare("Faturamento", report.Revenue, details.Previous.Revenue, Formatting.Money(details.Previous.Revenue))
-                @Compare("Pedidos", report.Orders, details.Previous.Orders, details.Previous.Orders.ToString())
-                @Compare("Ticket médio", report.AverageTicket, details.Previous.AverageTicket, Formatting.Money(details.Previous.AverageTicket))
+                @if (details.Previous.Orders == 0)
+                {
+                    <p class="mb-0 align-self-center">Você não teve vendas nesse período anterior,<br />então ainda não há com o que comparar.</p>
+                }
+                else
+                {
+                    @Compare("Faturamento", report.Revenue, details.Previous.Revenue, Formatting.Money(details.Previous.Revenue))
+                    @Compare("Pedidos", report.Orders, details.Previous.Orders, details.Previous.Orders.ToString())
+                    @Compare("Ticket médio", report.AverageTicket, details.Previous.AverageTicket, Formatting.Money(details.Previous.AverageTicket))
+                }
                 <div><div class="stat-label">Vendido pelo "Peça também"</div><div class="stat-value">@Formatting.Money(details.SuggestedRevenue)</div><div class="small text-muted">@details.SuggestedItems @(details.SuggestedItems == 1 ? "item" : "itens")</div></div>
             </div>
         </div>
@@ -66,18 +90,24 @@ else
     else
     {
         <div class="section-card mb-4">
-            <h2 class="card-title-sm">Faturamento por dia</h2>
-            @{ var maxDay = Math.Max(1m, report.ByDay.Max(d => d.Revenue)); }
-            <div class="bars bars-days" role="img" aria-label="Faturamento por dia">
-                @foreach (var d in report.ByDay)
+            @{
+                var byMonth = report.ByDay.Count > MaxDailyBars;
+                var bars = byMonth ? Months(report.ByDay) : report.ByDay;
+                var maxDay = Math.Max(1m, bars.Max(d => d.Revenue));
+                var barsTitle = byMonth ? "Faturamento por mês" : "Faturamento por dia";
+            }
+            <h2 class="card-title-sm">@barsTitle</h2>
+            <div class="bars bars-days" role="img" aria-label="@barsTitle">
+                @foreach (var d in bars)
                 {
-                    <div class="bar-col" title="@Billing.DateText(d.Day): @Formatting.Money(d.Revenue) · @d.Orders @(d.Orders == 1 ? "pedido" : "pedidos")">
+                    <div class="bar-col" title="@(byMonth ? MonthText(d.Day) : Billing.DateText(d.Day)): @Formatting.Money(d.Revenue) · @d.Orders @(d.Orders == 1 ? "pedido" : "pedidos")">
                         <div class="bar" style="height:@Pct(d.Revenue, maxDay)%"></div>
-                        @if (ShowDayLabel(d.Day)) { <span class="bar-label">@d.Day.ToString("dd/MM")</span> }
+                        @if (byMonth) { <span class="bar-label">@MonthNames[d.Day.Month - 1]</span> }
+                        else if (ShowDayLabel(d.Day)) { <span class="bar-label">@d.Day.ToString("dd/MM")</span> }
                     </div>
                 }
             </div>
-            <div class="bars-scale">Maior dia: @Formatting.Money(report.ByDay.Max(d => d.Revenue))</div>
+            <div class="bars-scale">@(byMonth ? "Maior mês" : "Maior dia"): @Formatting.Money(bars.Max(d => d.Revenue))</div>
         </div>
 
         <div class="row g-4 mb-4">
@@ -209,7 +239,16 @@ else
         ("mes-passado", "Mês passado"),
     ];
 
+    private const string Custom = "datas";
+    /// <summary>Acima disso, o gráfico mostra uma barra por mês.</summary>
+    private const int MaxDailyBars = 62;
+    private static readonly string[] MonthNames = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
     private string period = "7d";
+    private bool choosing;
+    private DateOnly? customFrom, customTo;
+    private string? customError;
+    private static DateOnly Today => Billing.Today(DateTimeOffset.UtcNow);
     private SalesReport? report;
     /// <summary>Só no plano com análise de vendas.</summary>
     private SalesDetails? details;
@@ -225,7 +264,7 @@ else
 
     private static RenderFragment Compare(string label, decimal now, decimal before, string beforeText) => @<div>
         <div class="stat-label">@label</div>
-        <div class="stat-value">@(SalesDetails.Change(now, before) switch { null => now == 0 ? "Sem vendas" : "Novo", 0 => "Igual", > 0 and var up => $"+{up}%", var down => $"{down}%" })</div>
+        <div class="stat-value">@(now == 0 ? "Sem vendas" : SalesDetails.Change(now, before) switch { null => "—", 0 => "Igual", > 0 and var up => $"+{up}%", var down => $"{down}%" })</div>
         <div class="small text-muted">Antes: @beforeText</div>
     </div>;
 
@@ -247,15 +286,48 @@ else
     private async Task SetPeriod(string key)
     {
         period = key;
+        choosing = false;
         await Load();
     }
 
+    /// <summary>Abre os campos já com o período que está na tela.</summary>
+    private void ChooseDates()
+    {
+        choosing = period == Custom || !choosing;
+        customError = null;
+        (customFrom, customTo) = (report?.From, report?.To);
+    }
+
+    private async Task ShowCustom()
+    {
+        customError = (customFrom, customTo) switch
+        {
+            (null, _) or (_, null) => "Preencha as duas datas.",
+            var (from, to) when from > to => "A data \"De\" precisa vir antes da data \"Até\".",
+            var (_, to) when to > Today => "Escolha datas até hoje.",
+            ({ Year: < 2000 }, _) => "Confira o ano da data \"De\".",
+            var (from, to) when to.Value.DayNumber - from.Value.DayNumber >= ReportService.MaxDays => "Escolha um período de até 1 ano.",
+            _ => null,
+        };
+        if (customError is not null) return;
+        period = Custom;
+        await Load();
+    }
+
+    private static string Iso(DateOnly date) => date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    private static string MonthText(DateOnly date) => date.ToString("MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static List<DaySales> Months(IEnumerable<DaySales> days) =>
+        days.GroupBy(d => new DateOnly(d.Day.Year, d.Day.Month, 1))
+            .Select(g => new DaySales(g.Key, g.Sum(d => d.Orders), g.Sum(d => d.Revenue))).ToList();
+
     private async Task Load()
     {
-        var today = Billing.Today(DateTimeOffset.UtcNow);
+        var today = Today;
         var month = new DateOnly(today.Year, today.Month, 1);
         var (from, to) = period switch
         {
+            Custom => (customFrom!.Value, customTo!.Value),
             "30d" => (today.AddDays(-29), today),
             "mes" => (month, today),
             "mes-passado" => (month.AddMonths(-1), month.AddDays(-1)),

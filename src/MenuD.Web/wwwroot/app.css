@@ -202,6 +202,7 @@ a:hover { color: var(--sm-primary-hover); }
 .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
 .filter-pills button { border: 1px solid var(--sm-line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: .85rem; font-weight: 600; color: #4B5563; }
 .filter-pills button.active { background: var(--sm-ink); border-color: var(--sm-ink); color: #fff; }
+.period-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 16px; }
 .filter-pills .count { opacity: .6; margin-left: 4px; }
 
 .btn-whatsapp { background: #25D366; border-color: #25D366; color: #fff; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }

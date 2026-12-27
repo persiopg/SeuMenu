@@ -3,11 +3,78 @@
 
 <PageTitle>Página não encontrada</PageTitle>
 
-<div class="container py-5">
-    <div class="section-card empty-state mx-auto" style="max-width:480px">
-        <div class="icon-wrap"><Icon Name="search" Size="26" /></div>
-        <strong>Página não encontrada</strong>
-        <p class="mb-3">Confira o endereço do cardápio e tente novamente.</p>
-        <a href="/" class="btn btn-primary">Ir para o início</a>
+@* O "0" é um prato: a tampa sai sozinha ao abrir a página (CSS) e "Servir um prato" troca o conteúdo (js/menu-d.js). *@
+<main class="nf">
+    <Brand Class="nf-brand" />
+
+    <div class="nf-body">
+        <svg class="nf-scene" viewBox="0 0 1040 420" role="img" aria-label="404">
+            <g class="nf-digit">
+                <path d="M195 49 L49 268 H270 M195 49 V371" />
+                <path d="M916 49 L770 268 H991 M916 49 V371" />
+            </g>
+
+            <g class="nf-plate" data-nf-serve>
+                <ellipse cx="520" cy="226" rx="192" ry="190" fill="#9A3412" opacity=".45" />
+                <circle cx="520" cy="210" r="192" fill="#fff" />
+                <circle cx="520" cy="210" r="134" fill="#F3F4F6" stroke="#D9DCE1" stroke-width="3" />
+
+                <g data-nf-dish="Só migalhas">
+                    <g fill="#C98A4B">
+                        <path d="M468 176l17-7 9 13-14 11-13-6z" />
+                        <path d="M556 246l12 3 1 12-13 3-6-9z" />
+                        <circle cx="508" cy="256" r="6" /><circle cx="545" cy="182" r="5" />
+                        <circle cx="492" cy="214" r="4" /><circle cx="528" cy="222" r="3.5" />
+                        <circle cx="580" cy="214" r="4" /><circle cx="466" cy="232" r="3.5" />
+                        <circle cx="524" cy="286" r="4" /><circle cx="516" cy="150" r="3.5" />
+                    </g>
+                </g>
+
+                <g data-nf-dish="Pizza" style="display:none">
+                    @* Falta uma fatia, à direita e acima *@
+                    <path d="M520 210 V88 A122 122 0 1 0 642 210 Z" fill="#D08B45" />
+                    <path d="M520 210 V104 A106 106 0 1 0 626 210 Z" fill="#FBBF4C" />
+                    <g fill="#C4321F">
+                        <circle cx="478" cy="150" r="17" /><circle cx="446" cy="206" r="17" /><circle cx="482" cy="262" r="17" />
+                        <circle cx="545" cy="276" r="17" /><circle cx="586" cy="236" r="16" />
+                    </g>
+                    <g fill="none" stroke="#3F7D32" stroke-width="7" stroke-linecap="round">
+                        <path d="M500 190q-10 10-22 8M520 240q12 2 18-8M450 246q-2 12-10 16M504 296q10 6 20 2" />
+                    </g>
+                </g>
+
+                <g data-nf-dish="Ovo frito" style="display:none">
+                    <path d="M520 100c50-6 66 32 92 58s22 70-8 92-30 62-78 62-62-24-92-44-34-66-10-98 40-64 96-70z" fill="#fff" stroke="#E5E7EB" stroke-width="4" />
+                    <circle cx="526" cy="206" r="47" fill="#FBAF24" />
+                    <path d="M496 200a32 32 0 0 1 24-24" fill="none" stroke="#FEF0C3" stroke-width="9" stroke-linecap="round" />
+                </g>
+
+                <g data-nf-dish="Rosquinha" style="display:none">
+                    <circle cx="520" cy="210" r="80" fill="none" stroke="#D08B45" stroke-width="82" />
+                    <circle cx="520" cy="210" r="80" fill="none" stroke="#EC6A9C" stroke-width="60" />
+                    <g fill="none" stroke-width="8" stroke-linecap="round">
+                        <path stroke="#fff" d="M452 168l10 10M530 122l12 4M598 190l-4 13M560 274l12-6M462 262l12 4" />
+                        <path stroke="#FDE047" d="M486 134l-3 13M580 150l8 9M590 240l-12 5M510 296l12-3M434 214l4 12" />
+                    </g>
+                </g>
+
+                <g class="nf-lid">
+                    <circle cx="520" cy="210" r="166" fill="#C5CAD3" />
+                    <circle cx="520" cy="210" r="150" fill="#DDE1E7" />
+                    <path d="M412 188a110 110 0 0 1 76-84" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" />
+                    <circle cx="520" cy="217" r="35" fill="#A3AAB7" />
+                    <circle cx="520" cy="210" r="33" fill="#F3F4F6" />
+                </g>
+            </g>
+        </svg>
+
+        <h1>Esta página não está no cardápio</h1>
+        <p class="nf-text">O link pode ter mudado ou ter alguma letra trocada. Confira o endereço ou peça o link de novo para a loja.</p>
+
+        <div class="nf-actions">
+            <a href="/" class="btn nf-home">Ir para o início</a>
+            <button type="button" class="btn nf-serve" data-nf-serve>Servir um prato</button>
+        </div>
+        <span class="visually-hidden" role="status" data-nf-status></span>
     </div>
-</div>
+</main>

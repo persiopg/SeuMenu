@@ -338,6 +338,34 @@ window.menuD = (() => {
     document.addEventListener("focusout", e => { if (isMoney(e.target)) commitMoney(e.target); }, true);
     document.addEventListener("keydown", e => { if (e.key === "Enter" && isMoney(e.target)) commitMoney(e.target); }, true);
 
+    /** Página 404: a tampa desce, o prato é trocado embaixo dela e ela sobe de novo. */
+    let serving = false;
+    async function serveDish(page) {
+        const lid = page.querySelector(".nf-lid");
+        const dishes = [...page.querySelectorAll("[data-nf-dish]")];
+        if (serving || !lid || !dishes.length) return;
+        serving = true;
+        const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const away = { transform: "translateY(-1100px)" }, closed = { transform: "translateY(0)" };
+        try {
+            if (!calm) await lid.animate([away, closed], { duration: 420, easing: "cubic-bezier(.2,.8,.3,1)", fill: "forwards" }).finished;
+            const current = dishes.findIndex(d => d.style.display !== "none");
+            const next = (current + 1) % dishes.length;
+            dishes.forEach((d, i) => d.style.display = i === next ? "" : "none");
+            const status = page.querySelector("[data-nf-status]");
+            if (status) status.textContent = dishes[next].dataset.nfDish;
+            if (!calm) await lid.animate([closed, away], { duration: 520, delay: 160, easing: "cubic-bezier(.6,-.2,.75,.4)", fill: "both" }).finished;
+        } catch { /* a página saiu da tela no meio da animação */ }
+        finally {
+            lid.getAnimations().forEach(a => a.cancel());
+            serving = false;
+        }
+    }
+    document.addEventListener("click", e => {
+        const page = e.target.closest?.("[data-nf-serve]")?.closest(".nf");
+        if (page) serveDish(page);
+    });
+
     return { copy, soundReady, enableSound, orderAlert, clearAlert, printerSettings, savePrinterSettings, autoPrintOn, autoPrint,
         pushStatus, pushSubscribe, pushUnsubscribe };
 })();
